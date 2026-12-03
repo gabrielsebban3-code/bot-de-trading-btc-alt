@@ -3,7 +3,7 @@
 // de chaque jambe, rond sur chaque creux et chaque sommet, moyennes 9 et 21, volume. On zoome (pincer, molette),
 // on fait glisser, on touche une bougie pour ouvrir la fiche de sa jambe, et la liste des jambes recentre le graphique.
 import { fmt } from './format.js';
-import { LEG, LEG_TESTS, legDetails, legsOf, toWeeks } from './legs-lib.js';
+import { LEG, LEG_TESTS, legDetails, legsOf, mergeLive, weeksOf } from './legs-lib.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
 const DAY = 86_400_000;
@@ -55,13 +55,34 @@ async function load(sym) {
   if (!res.ok) throw new Error(String(res.status));
   const raw = await res.json();
   const obj = r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], closed: r[6] !== 0 });
-  const d1 = raw.d1.map(obj).filter(b => b.closed);
-  const w1 = toWeeks(d1);
-  // La semaine en cours n'est pas finie : on ne garde que les semaines complètes.
-  if (w1.length && w1.at(-1).t + 7 * DAY > d1.at(-1).t + DAY) w1.pop();
-  const d = { h4: raw.h4.map(obj).filter(b => b.closed), d1, w1 };
+  // Bougies fermées d'un côté (moyennes, flèches, jambes), bougie pas encore finie de l'autre (affichée seulement).
+  const split = rows => { const all = rows.map(obj); return { bars: all.filter(b => b.closed), live: all.at(-1)?.closed === false ? all.at(-1) : null }; };
+  const d = { h4: split(raw.h4), d1: split(raw.d1) };
   cache.set(sym, { at: Date.now(), d });
   return d;
+}
+
+// Le fichier du site est refait environ toutes les heures : on complète avec les dernières bougies d'OKX, lues
+// en direct dans le navigateur (gratuit, sans clé), pour que le prix affiché soit celui du moment.
+const liveCache = new Map();
+async function okxRows(sym, bar) {
+  const key = `${sym}|${bar}`;
+  const hit = liveCache.get(key);
+  if (hit && Date.now() - hit.at < 30_000) return hit.rows;
+  try {
+    const j = await fetch(`https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(sym)}-USDT-SWAP&bar=${bar}&limit=100`, { cache: 'no-store' }).then(r => r.json());
+    const rows = j?.code === '0' && Array.isArray(j.data) ? j.data : null;
+    liveCache.set(key, { at: Date.now(), rows });
+    return rows;
+  } catch { return null; }
+}
+
+async function withLive(sym, d) {
+  const [h4r, d1r] = await Promise.all([okxRows(sym, '4H'), okxRows(sym, '1Dutc')]);
+  const h4 = mergeLive(d.h4.bars, d.h4.live, h4r, TF[0].ms);
+  const d1 = mergeLive(d.d1.bars, d.d1.live, d1r, DAY);
+  const w1 = weeksOf(d1.bars, d1.live);
+  return { h4: h4.bars, d1: d1.bars, w1: w1.w1, live: { h4: h4.live, d1: d1.live, w1: w1.live } };
 }
 
 // Texte des tests pour l'unité de temps choisie.
@@ -97,7 +118,7 @@ function shell() {
     </div>
     <div class="jb-read" aria-live="polite"></div>
     <div class="jb-chart" role="img" aria-label="Graphique des jambes"><div class="empty">Chargement du graphique…</div></div>
-    <p class="jb-hint">Pince ou fais défiler pour zoomer, fais glisser pour te déplacer. Touche une bougie pour voir sa jambe.</p>
+    <p class="jb-hint">Pince ou fais défiler pour zoomer, fais glisser pour te déplacer. Touche une bougie pour voir sa jambe. La dernière bougie, plus pâle, n'est pas finie : elle suit le prix en direct et ne compte pour une flèche qu'à sa clôture.</p>
     <div class="jb-leg"></div>
     <p class="jb-sum"></p>
     <details class="jb-list"><summary>Toutes les jambes</summary><div class="wrap" tabindex="0" role="region" aria-label="Liste des jambes"><table class="static jb-table"></table></div></details>
@@ -121,6 +142,7 @@ export function mountLegs(el, syms) {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('full')) toggleFull(); });
   // Thème clair ou sombre changé : on redessine avec les nouvelles couleurs.
+  setInterval(tick, 60_000);
   new MutationObserver(() => { if (chart) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   draw();
 }
@@ -165,12 +187,14 @@ function toggleFull() {
 async function draw() {
   const box = root.querySelector('.jb-chart');
   let d, L;
-  try { [d, L] = await Promise.all([load(st.sym), loadLib()]); } catch {
+  try { [d, L] = await Promise.all([load(st.sym).then(x => withLive(st.sym, x)), loadLib()]); } catch {
     chart?.remove(); chart = null;
     box.innerHTML = '<div class="empty">Graphique indisponible pour le moment.</div>';
     return;
   }
   const bars = d[st.tf];
+  const live = d.live[st.tf];
+  const all = live ? [...bars, live] : bars;
   const r = legsOf(bars);
   if (!r) { chart?.remove(); chart = null; box.innerHTML = '<div class="empty">Pas assez d\'historique pour cette unité de temps.</div>'; return; }
   const legs = legDetails(bars, r);
@@ -206,11 +230,11 @@ async function draw() {
   }));
   const vol = chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false, priceFormat: { type: 'volume' } });
   chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
-  vol.setData(bars.map(b => ({ time: T(b), value: b.v || 0, color: alpha(b.c >= b.o ? col.up : col.down, 0.35) })));
+  vol.setData(all.map(b => ({ time: T(b), value: b.v || 0, color: alpha(b.c >= b.o ? col.up : col.down, 0.35) })));
   const candles = chart.addSeries(L.CandlestickSeries, {
     upColor: col.up, downColor: col.down, borderVisible: false, wickUpColor: col.up, wickDownColor: col.down, priceFormat: { type: 'custom', formatter: px, minMove: 1e-8 },
   });
-  candles.setData(bars.map(b => ({ time: T(b), open: b.o, high: b.h, low: b.l, close: b.c })));
+  candles.setData(all.map(b => candle(b, b === live, col, T, alpha)));
   const line = (vals, color) => {
     const s = chart.addSeries(L.LineSeries, { color, lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
     s.setData(bars.map((b, k) => ({ time: T(b), value: vals[k] })).slice(LEG.slow));
@@ -218,7 +242,7 @@ async function draw() {
   };
   const ma9 = line(r.fast, col.ma9), ma21 = line(r.slow, col.ma21);
   const markers = L.createSeriesMarkers(candles, []);
-  view = { L, bars, legs, legOf, col, candles, bg, vol, ma9, ma21, markers, T };
+  view = { L, bars, all, live, legs, legOf, col, candles, bg, vol, ma9, ma21, markers, T, alpha, sym: st.sym, tf: st.tf };
   applyLayers();
   applyRange();
   chart.subscribeCrosshairMove(p => readout(p?.time != null ? indexOf(p.time) : null));
@@ -228,8 +252,37 @@ async function draw() {
   readout(null);
 }
 
+// La bougie en cours est plus pâle : elle bouge encore et ne compte pas pour les flèches.
+const candle = (b, isLive, col, T, alpha) => {
+  const bar = { time: T(b), open: b.o, high: b.h, low: b.l, close: b.c };
+  if (!isLive) return bar;
+  const c = alpha(b.c >= b.o ? col.up : col.down, 0.5);
+  return { ...bar, color: c, wickColor: c };
+};
+
+// Toutes les minutes, la bougie en cours suit le prix d'OKX ; une bougie qui se ferme redessine le graphique.
+async function tick() {
+  if (!view || document.hidden || !chart) return;
+  const { sym, tf } = view;
+  const d = cache.get(sym)?.d;
+  if (!d) return;
+  liveCache.clear();
+  const fresh = await withLive(sym, d);
+  if (!view || view.sym !== sym || view.tf !== tf) return;
+  const live = fresh.live[tf];
+  if (fresh[tf].length !== view.bars.length || (live?.t ?? null) !== (view.live?.t ?? null)) { draw(); return; }
+  if (!live) return;
+  const { col, T, alpha, candles, vol, all } = view;
+  all[all.length - 1] = live;
+  view.live = live;
+  candles.update(candle(live, true, col, T, alpha));
+  vol.update({ time: T(live), value: live.v || 0, color: alpha(live.c >= live.o ? col.up : col.down, 0.35) });
+  if (!root.querySelector('.jb-read')?.classList.contains('live')) readout(null);
+  if (view.legs[sel]?.open) selectLeg(sel, false);
+}
+
 const indexOf = time => {
-  const { bars } = view;
+  const bars = view.all;
   let lo = 0, hi = bars.length - 1;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (sec(bars[m].t) <= time) lo = m; else hi = m - 1; }
   return lo;
@@ -266,7 +319,7 @@ function applyLayers() {
 
 function applyRange() {
   if (!view) return;
-  const { bars, T } = view;
+  const { all: bars, T } = view;
   const days = RANGES.find(x => x[0] === st.range)?.[2];
   if (!days) { chart.timeScale().fitContent(); return; }
   const to = bars.at(-1).t, from = to - days * DAY;
@@ -279,14 +332,16 @@ function applyRange() {
 function readout(k) {
   const el = root.querySelector('.jb-read');
   if (!view || !el) return;
-  const { bars, legOf } = view;
+  const { all: bars, legOf } = view;
   const i = k ?? bars.length - 1;
   const b = bars[i], l = legOf[i];
+  const isLive = b === view.live;
   const ch = i ? b.c / bars[i - 1].c - 1 : 0;
   el.classList.toggle('live', k != null);
   el.innerHTML = `<b>${esc(dayTxt(b.t, st.tf))}</b>
-    <span>Ouv. <i>${px(b.o)}</i></span><span>Haut <i>${px(b.h)}</i></span><span>Bas <i>${px(b.l)}</i></span><span>Clôt. <i>${px(b.c)}</i> <i class="${ch >= 0 ? 'up' : 'down'}">${pct(ch)}</i></span>
-    ${st.layers.ma ? `<span class="m9">Moy. 9 <i>${px(view.ma9.data().find(x => x.time === view.T(b))?.value)}</i></span><span class="m21">Moy. 21 <i>${px(view.ma21.data().find(x => x.time === view.T(b))?.value)}</i></span>` : ''}
+    ${isLive ? '<span class="tag acc">en cours</span>' : ''}
+    <span>Ouv. <i>${px(b.o)}</i></span><span>Haut <i>${px(b.h)}</i></span><span>Bas <i>${px(b.l)}</i></span><span>${isLive ? 'Prix' : 'Clôt.'} <i>${px(b.c)}</i> <i class="${ch >= 0 ? 'up' : 'down'}">${pct(ch)}</i></span>
+    ${st.layers.ma && !isLive ? `<span class="m9">Moy. 9 <i>${px(view.ma9.data().find(x => x.time === view.T(b))?.value)}</i></span><span class="m21">Moy. 21 <i>${px(view.ma21.data().find(x => x.time === view.T(b))?.value)}</i></span>` : ''}
     ${l ? `<span class="${l.dir}">${l.dir === 'up' ? '▲ Jambe haussière' : '▼ Jambe baissière'} </span>` : ''}`;
 }
 
@@ -300,7 +355,9 @@ function selectLeg(k, zoom) {
   const up = l.dir === 'up';
   const word = up ? 'creux' : 'sommet';
   const dur = l.bars * TF.find(t => t.key === st.tf).ms;
-  const res = l.result;
+  // Jambe en cours : « en ce moment » = le prix en direct (bougie pas finie comprise).
+  const now = l.open ? (view.live?.c ?? bars.at(-1).c) : null;
+  const res = l.open ? (up ? 1 : -1) * (now / l.signal.price - 1) : l.result;
   root.querySelector('.jb-leg').innerHTML = `<div class="leg ${up ? 'up' : 'down'}">
     <span class="leg-hd"><b>${up ? '▲ Jambe haussière' : '▼ Jambe baissière'}</b> ${l.open ? '<span class="tag acc">en cours</span>' : ''} <span class="muted">${esc(lagTxt(dur))}</span></span>
     <dl class="leg-dl">
@@ -308,7 +365,7 @@ function selectLeg(k, zoom) {
       <dt>Signal ${up ? '▲' : '▼'}</dt><dd>${px(l.signal.price)} <span class="muted">le ${esc(dayTxt(l.signal.t, st.tf))}</span></dd>
       ${l.origin ? `<dt>Retard sur le ${word}</dt><dd>${esc(lagTxt(l.lagMs))}, ${pct(Math.abs(l.fromOrigin))} ${up ? 'plus haut' : 'plus bas'}</dd>` : ''}
       <dt>${up ? 'Plus haut atteint' : 'Plus bas atteint'}</dt><dd>${px(l.ext.price)} <span class="muted">le ${esc(dayTxt(l.ext.t, st.tf))} (${pct(l.move)} depuis le signal)</span></dd>
-      <dt>${l.open ? 'En ce moment' : 'Fin de la jambe'}</dt><dd>${l.open ? px(bars.at(-1).c) : `${px(l.exit.price)} <span class="muted">le ${esc(dayTxt(l.exit.t, st.tf))}</span>`}</dd>
+      <dt>${l.open ? 'En ce moment' : 'Fin de la jambe'}</dt><dd>${l.open ? px(now) : `${px(l.exit.price)} <span class="muted">le ${esc(dayTxt(l.exit.t, st.tf))}</span>`}</dd>
       <dt>${up ? 'En achetant au signal' : 'En vendant (short) au signal'}</dt><dd class="${res >= 0 ? 'up' : 'down'}"><b>${pct(res)}</b> ${l.open ? '<span class="muted">pour l\'instant</span>' : ''}</dd>
     </dl>
     <div class="leg-nav"><button type="button" class="chip" data-nav="-1" ${sel ? '' : 'disabled'}>← Jambe précédente</button><button type="button" class="chip" data-nav="1" ${sel < legs.length - 1 ? '' : 'disabled'}>Jambe suivante →</button></div>
