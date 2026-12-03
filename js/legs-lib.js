@@ -97,3 +97,34 @@ export function legDetails(bars, r = legsOf(bars)) {
     };
   });
 }
+
+// Bougies récentes lues en direct chez OKX (texte, de la plus récente à la plus ancienne) ajoutées à celles du fichier.
+// Les bougies fermées qui suivent sans trou complètent l'historique ; la bougie pas encore finie est rendue à part,
+// pour l'afficher sans la compter dans les moyennes et les flèches. `ms` = durée d'une bougie.
+export function mergeLive(bars, live, rows, ms) {
+  if (!Array.isArray(rows) || !rows.length) return { bars, live };
+  const fresh = rows
+    .map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[7], closed: r[8] === '1' }))
+    .filter(b => [b.t, b.o, b.h, b.l, b.c].every(Number.isFinite))
+    .sort((a, b) => a.t - b.t);
+  const out = bars.slice();
+  let cur = live;
+  for (const b of fresh) {
+    const last = out.at(-1)?.t ?? -Infinity;
+    if (b.t <= last) continue;
+    if (b.closed) { if (b.t === last + ms || !out.length) out.push(b); }
+    else cur = b;
+  }
+  if (cur && out.length && cur.t !== out.at(-1).t + ms) cur = null;
+  return { bars: out, live: cur };
+}
+
+// Semaines complètes et semaine en cours, à partir des jours fermés et du jour en cours.
+export function weeksOf(d1, liveDay) {
+  const all = toWeeks(liveDay ? [...d1, liveDay] : d1);
+  const lastDay = liveDay ?? d1.at(-1);
+  let live = null;
+  if (all.length && lastDay && all.at(-1).t + 7 * DAY > lastDay.t + DAY) live = all.pop();
+  // Sans jour en cours, la semaine pas finie est seulement enlevée (rien de « en direct » à montrer).
+  return { w1: all, live: liveDay ? live : null };
+}
