@@ -901,26 +901,31 @@ export function priceClaims(title) {
 }
 
 const fmtPrice = v => `${v.toLocaleString('fr-FR', { maximumFractionDigits: v >= 1000 ? 0 : v >= 100 ? 1 : 2 })} $`;
-export const doubtWhy = d => `Chiffre douteux : le titre parle de ${fmtPrice(d.claimed)}, mais ${ASSET_NAME[d.asset] ?? d.asset} valait ${fmtPrice(d.actual)} à ce moment-là. Sans doute une vieille info reprise comme neuve, ou une erreur du média.`;
+export const doubtWhy = d => `Chiffre douteux : le titre parle de ${fmtPrice(d.claimed)}, mais ${ASSET_NAME[d.asset] ?? d.asset} valait ${fmtPrice(d.actual)} à ce moment-là, et n'en était pas proche la veille. Sans doute une vieille info reprise comme neuve, ou une erreur du média.`;
 
-// Prix de l'actif à l'heure de la news : la bougie qui la contient, sinon null (news plus ancienne que les bougies).
-function priceAt(series, time) {
+// Prix de l'actif dans les 36 h avant la news (un titre du soir raconte souvent le plus bas de la nuit) : plus bas et
+// plus haut des bougies, et dernier prix. null si la news est plus ancienne que les bougies.
+function rangeBefore(series, time) {
   if (!series?.length || time < series[0].t) return null;
-  const bar = series.findLast(b => b.t <= time);
-  return bar ? bar.c : null;
+  const win = series.filter(b => b.t <= time && b.t >= time - 36 * HOUR);
+  if (!win.length) return null;
+  const vals = win.flatMap(b => [b.o, b.c]);
+  return { low: Math.min(...vals), high: Math.max(...vals), last: win.at(-1).c };
 }
 
-// Marque les news dont le prix cité ne colle pas avec le marché : écart de plus de 10 % dans le mauvais sens pour
-// « au-dessus de » / « sous », de plus de 12 % pour un prix « à ». Le marquage reste d'une mise à jour à l'autre.
+// Marque les news dont le prix cité ne colle pas avec le marché des 36 h précédentes : « au-dessus de 117 $ » alors que
+// le prix n'a jamais dépassé 105 $, « tombe à 40 000 $ » alors qu'il n'est jamais descendu sous 44 000 $, un prix
+// « à » plus de 12 % de tout ce qui s'est échangé. Le marquage reste d'une mise à jour à l'autre.
 export function checkClaims(items, bars) {
   for (const i of items) {
     if (i.kind === 'whale' || !i.titleEn) continue;
     if (!i.doubt) {
       for (const c of priceClaims(i.titleEn)) {
-        const actual = priceAt(bars?.[c.asset], i.time);
-        if (!actual) continue;
-        const off = c.dir === 'above' ? actual < c.value * 0.9 : c.dir === 'below' ? actual > c.value * 1.1 : Math.abs(actual / c.value - 1) > 0.12;
-        if (off) { i.doubt = { asset: c.asset, claimed: c.value, actual: Math.round(actual * 100) / 100 }; break; }
+        const r = rangeBefore(bars?.[c.asset], i.time);
+        if (!r) continue;
+        const off = c.dir === 'above' ? r.high < c.value * 0.9 : c.dir === 'below' ? r.low > c.value * 1.1
+          : r.high < c.value * 0.88 || r.low > c.value * 1.12;
+        if (off) { i.doubt = { asset: c.asset, claimed: c.value, actual: Math.round(r.last * 100) / 100 }; break; }
       }
     }
     if (i.doubt) Object.assign(i, { importance: 'low', impacts: [], why: doubtWhy(i.doubt) });
