@@ -179,9 +179,9 @@ const median = xs => {
 export function seasonText(s, pct) {
   const days = s.days ?? 30;
   const btc = s.btcChange ?? s.btc30d;
-  const base = `${s.beat} des ${s.total} plus grosses cryptos font mieux que BTC sur ${days} jours (BTC\u00a0${pct(btc)}`;
+  const base = `${s.beat} des ${s.total} ${days === 90 ? 'grosses cryptos suivies' : 'plus grosses cryptos'} font mieux que BTC sur ${days} jours (BTC\u00a0${pct(btc)}`;
   if (s.altMedian == null) return `${base}). Saison des altcoins à partir de 75, saison du Bitcoin à 25 ou moins.`;
-  const med = `, altcoin médiane\u00a0${pct(s.altMedian)})`;
+  const med = `, une altcoin typique\u00a0${pct(s.altMedian)})`;
   if (s.value >= 75 && s.altMedian <= 0) return `${base}${med}. Elles ont surtout moins baissé que BTC : ce n'est pas une vraie saison des altcoins, qui demande des altcoins en hausse.`;
   if (s.value <= 25 && btc <= 0) return `${base}${med}. BTC a surtout moins baissé que les autres : ce n'est pas une vraie saison du Bitcoin.`;
   return `${base}${med}. Saison des altcoins à partir de 75 avec des altcoins en hausse, saison du Bitcoin à 25 ou moins avec BTC en hausse.`;
