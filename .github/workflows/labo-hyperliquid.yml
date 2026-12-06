@@ -1,0 +1,18 @@
+# Labo temporaire (à supprimer) : explore les données Hyperliquid accessibles.
+name: Labo Hyperliquid
+on:
+  push:
+    branches: [claude/project-thread-skeaxi]
+    paths: ['scripts/lab/**', '.github/workflows/labo-hyperliquid.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  labo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/lab/hl-probe.mjs
