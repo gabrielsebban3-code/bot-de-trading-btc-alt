@@ -1042,6 +1042,8 @@ body.jb-locked { overflow: hidden; }
 .t-after tr.ref td { color: var(--muted); }
 .t-after th, .t-after td { padding: 8px 10px; white-space: normal; vertical-align: top; }
 .t-after th:not(.l) { width: 30%; }
+.t-hl th:not(.l) { width: auto; }
+.t-hl th, .t-hl td { white-space: nowrap; }
 /* Liens d'invitation Premium : encadré de la page Premium, et liste de l'admin dans Mon compte */
 #premium-invite > .txt:last-child { padding-bottom: 14px; }
 #premium-invite.off { border-color: var(--mid); }
