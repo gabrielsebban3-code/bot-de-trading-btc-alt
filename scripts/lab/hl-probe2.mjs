@@ -14,7 +14,7 @@ async function info(body) {
   throw new Error('429 répété');
 }
 log('== A. Points du site de stats (historique quotidien)');
-const eps = ['open_interest', 'daily_notional_liquidated_by_coin', 'funding_rate', 'daily_usd_volume_by_coin', 'cumulative_inflow', 'daily_inflow', 'daily_unique_users', 'daily_trades', 'hlp_positions', 'hlp_liquidator_pnl', 'largest_liquidated_notional_by_user', 'liquidity_by_coin', 'cumulative_new_users', 'daily_notional_liquidated_total', 'total_volume', 'user_pnl', 'asset_ctxs', 'daily_open_interest', 'cumulative_usd_volume', 'largest_users_by_usd_volume'];
+const eps = ['hlp_positions', 'open_interest', 'daily_notional_liquidated_by_coin', 'funding_rate'];
 const data = {};
 for (const e of eps) {
   try {
@@ -92,5 +92,12 @@ log('== E. Tests : funding moyen du jour (Hyperliquid, depuis le site de stats)'
 for (const c of coins) {
   const f = new Map((data.funding_rate ?? []).filter(x => x.coin === c).map(x => [dk(x.time), x.sum_funding]));
   if (f.size) buckets(c, f, 'somme funding du jour');
+}
+log('== F. Tests : position nette du coffre HLP (la « banque » d\'Hyperliquid, en face de la foule)');
+for (const c of coins) {
+  const h = new Map((data.hlp_positions ?? []).filter(x => x.coin === c).map(x => [dk(x.time), x.daily_ntl]));
+  const oi = new Map((data.open_interest ?? []).filter(x => x.coin === c).map(x => [dk(x.time), x.open_interest]));
+  const s = new Map(); for (const [d, v] of h) { const o = oi.get(d), px = close[c].get(d)?.c; if (o > 0 && px) s.set(d, v / (o * px) * 100); }
+  if (s.size) { log(`  ${c} exemple dernier : ${[...s].at(-1)[1].toFixed(2)} % de l'OI`); buckets(c, s, 'HLP net / OI (%) — positif = HLP acheteur'); }
 }
 log('FIN');
