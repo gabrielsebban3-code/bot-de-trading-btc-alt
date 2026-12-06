@@ -14,7 +14,7 @@ export const THEMES = {
 
 export const LEVEL = { critical: 3, medium: 2, low: 1 };
 // À changer quand les règles de classement changent : les news déjà dans le fil sont alors reclassées.
-export const RULES_VERSION = 5;
+export const RULES_VERSION = 6;
 
 export const NEWS = {
   keepHours: 72,          // une news reste 3 jours dans le fil
@@ -25,7 +25,7 @@ export const NEWS = {
   whaleMinUsd: 10e6,      // baleines : transferts de plus de 10 M$
   whaleMediumUsd: 100e6,
   whaleStableMediumUsd: 500e6, // créations de stablecoins : routinières en dessous
-  whaleQuietMediumUsd: 1e9,    // transfert sans sens clair (entre portefeuilles inconnus, interne à un exchange)
+  whaleQuietMediumUsd: 5e9,    // transfert sans sens clair (entre portefeuilles inconnus, interne à un exchange) : il en passe tous les jours au-dessus de 1 Md$
   hackCriticalUsd: 50e6,  // hack de plus de 50 M$ = critique
   hackMediumUsd: 5e6,
   etfMediumUsd: 500e6,
@@ -178,7 +178,7 @@ const RATE_HOLD = /\b(holds?|keeps?|leaves|unchanged|steady|on hold|pauses?|paus
 const RATE_NOUNS = /\b(rate|further|more|future|additional|deeper|faster|slower|two|three|several|fewer|aggressive|bigger|larger|jumbo|possible|next)\s+(?:rate\s+)?(cuts|hikes|increases|reductions)\b/gi;
 const UNCERTAIN = /\b(may|might|could|planning|preparing|prepares|considers?|considering|weighs?|weighing|mulls?|likely|expected to|sources say|sources|reportedly|plans? to|talks|eyes|seeks?|would|ahead of|bets?|odds|probabilit\w*|chances?|traders)\b/i;
 // Avant-première : le chiffre ou la décision n'est pas encore tombé.
-const PREVIEW = /\b(ahead of|before|awaits?|awaited|awaiting|eyes|eyeing|braces? for|bracing for|in focus|on tap|preview\w*|what to (expect|watch|know)|expected to|seen (rising|falling|slowing|cooling|easing|at)|forecast to|set to|week ahead|looms?|looming)\b/i;
+const PREVIEW = /\b(ahead of|before|awaits?|awaited|awaiting|eyes|eyeing|braces? for|bracing for|in focus|on tap|preview\w*|what to (expect|watch|know)|expected to|seen (rising|falling|slowing|cooling|easing|at)|forecast to|set to|week ahead|looms?|looming|to (kick off|begin|start))\b/i;
 // Prévisions, analyses, avis d'experts, fils en direct des marchés, commentaires de change (« NZD/USD holds… ») :
 // utiles à lire, mais pas une nouvelle en soi.
 const ANALYSIS = /\b(price predictions?|predictions? for|forecasts? for (today|tomorrow|next)|(price|oil|gas|gold|bitcoin|btc|crypto|weekly|daily) forecasts?|outlook:|technical analysis|price analysis|week ahead|what to (watch|expect|know)|explainer|explained|opinion|podcast|live markets?|markets? live|market wrap|stocks? to (watch|buy)|here[’']?s (why|what|how)|what comes next|away from|what (it|this|that) means|means for (you|your)|should (you )?(be )?worr(y|ied)|experts? (says?|claims?|warns?)|(eur|usd|gbp|jpy|aud|nzd|cad|chf|cny|xau|xag)\/(usd|jpy|chf|cad|eur|gbp|aud|nzd|cny))\b|\bforecasts?\s+[–—:-]|^why\b|\.\s+why\b/i;
@@ -187,7 +187,11 @@ const ANALYSIS = /\b(price predictions?|predictions? for|forecasts? for (today|t
 const COMMENTARY = /(?:^|:\s*)(?:can|will|is|are|does|do|did|should|could|would|why|what|how|where|who|when)\b[^:;]*\?\s*$|^how\b|\b(in pictures|in photos|inside an? |(stocks?|equit(y|ies)|equity indexes|indices|wall street|s&p 500|nasdaq|dow)\s+(advance|rise|rall|climb|gain|fall|drop|slip|decline|edge)\w*|polls?|survey|breaking down|fact[- ]check\w*|(heads?|set|poised|on track|headed|on course) for (a |its )?(\w+ )?(weekly|monthly|daily|quarterly|annual|yearly)|[\d,.]+[- ](day|week|month) (high|low|streak)|(weekly|monthly|quarterly|annual|yearly) (gain|loss|rise|drop|decline|advance|fall|increase)s?|forecast at)\b|\s[–—-]\s(td securities|ing|commerzbank|mufg|uob|rabobank|scotiabank|danske bank|socgen|soci[ée]t[ée] g[ée]n[ée]rale|bbh|wells fargo|nomura|citi|hsbc|barclays|goldman sachs|morgan stanley|jp ?morgan|ubs|bofa|natwest|ocbc|standard chartered|maybank|credit agricole|cba|westpac|anz|nordea|deutsche bank|bnp paribas|lloyds|rbc|td|bmo|cibc|swissquote)\s*$/i;
 // Publi-rédactionnels et listes de « cryptos à surveiller » : écartés du fil.
 const PROMO = /\b(remittix|presales?|pre-sales?|\d{2,4}x (gains?|potential|returns?)|next (big|100x|1000x)|best (crypto|cryptos|altcoins?|coins?|tokens?) to (buy|watch)|(cryptos?|altcoins?|coins?|tokens?|memecoins?) to (watch|buy)|\d+ (cryptos|cryptocurrencies|altcoins|coins|tokens) (to|that|for|under|with))\b/i;
-const commentary = t => ANALYSIS.test(t) || COMMENTARY.test(t);
+// Plus de formes de commentaire, vues dans le fil en décembre 2026 : « Market outlook: … », « Binance Market Update | … »,
+// « Dollar-Yen Holds in 161 Range… », fils en direct d'une guerre (« Iran war live: … »), titre-question suivi d'un
+// sous-titre (« Is NATO ready…? Military exercises… »), reportage (« Inside the Iranian school… »).
+const MORE_COMMENTARY = /\boutlook\s*:|\bmarket update\b|\b(dollar|euro|sterling|pound|yen|yuan)-(dollar|yen|euro|franc|yuan)\b|\btakes? (center|centre) stage\b|\b(dense|busy|packed|big|crucial|key) (central bank |data |macro )?week\b|\blive\s*:|\blive (updates?|blog)\b|^(is|are|can|will|could|should|does|do|did|has|have)\b[^?]{3,120}\?|\binside (an?|the) /i;
+const commentary = t => ANALYSIS.test(t) || COMMENTARY.test(t) || MORE_COMMENTARY.test(t);
 const REQUEST = /\b(calls? for|call to|urges?|urging|asks?|asking|seeks?|seeking|lobb\w*|petition\w*|push(es)? for|wants?)\b/i;
 const NEGATED = /\b(no|not|nothing|won't|will not|never|rules? out|ruled out|refuses?|refused|rejects?|rejected|denies|denied)\b/i;
 const THREAT = /\b(threat\w*|warns?|warned|warning|vows?|vowed|if|ready to|prepared to|fears?|risk|risks|possible|potential|calls? for|urges?|denies|denied|rules? out)\b/i;
@@ -197,7 +201,14 @@ const INFLATION = /\b(cpi|inflation|pce|consumer prices|producer prices|ppi|nonf
 const INDICATOR = '(cpi|inflation|pce|consumer prices|producer prices|ppi|payrolls|nfp|jobs report|job growth|job gains|unemployment(?: rate| claims)?|jobless (?:claims|rate)|wage growth)';
 const MOVE = '(rises?|rose|falls?|fell|climbs?|climbed|jumps?|jumped|slows?|slowed|cools?|cooled|eases?|eased|accelerat\\w*|heats? up|hotter|cooler|beats?|beat|misses?|missed|surges?|surged|drops?|dropped|dips?|dipped|slips?|slipped|sinks?|sank|declines?|declined|ticks? (?:up|down)|edges? (?:up|down|higher|lower)|steady|unchanged|tops?|topped|exceeds?|exceeded|comes? in|came in|hits?|reaches?|reached|soars?|soared|tumbles?|tumbled|plunges?|plunged|spikes?|spiked|increases?|increased|grows?|grew|rebounds?|rebounded)';
 const RELEASE = new RegExp(`\\b${INDICATOR}\\b(?:\\W+[\\w.%,-]+){0,4}?\\W+${MOVE}\\b`, 'i');
-const JOBS_ADDED = /\b(economy|employers|payrolls)\s+(adds?|added|creates?|created|sheds?|shed|loses?|lost)\s+[\d,.]+\s*(k|thousand|million)?\s+jobs\b/i;
+const JOBS_ADDED = /\b(economy|employers|payrolls|u\.s\.|us|america)\s+(?:unexpectedly\s+)?(adds?|added|creates?|created|sheds?|shed|loses?|lost)\s+[\d,.]+\s*(k|thousand|million)?\s+jobs\b/i;
+// Emplois perdus et chômage en baisse le même mois (ou l'inverse) : signaux contraires, pas de flèche.
+const JOBS_DOWN = /\b(sheds?|shed|loses?|lost|cuts?)\s+[\d,.]+\s*(k|thousand)?\s*jobs\b|\b(payrolls?|employment|jobs)\s+(?:unexpectedly\s+)?(fall|fell|falls|drop\w*|contract\w*|shrink\w*|shrank|declin\w*|slash\w*)|\bloses? jobs\b/i;
+const JOBS_UP = /\b(adds?|added|creates?|created)\s+[\d,.]+\s*(k|thousand)?\s*jobs\b|\b(payrolls?|employment|jobs)\s+(?:unexpectedly\s+)?(rise|rose|rises|jump\w*|surg\w*|beat\w*)/i;
+const UNEMP_DOWN = /\bunemployment(?: rate)?\s+(falls?|fell|drops?|dropped|dips?|dipped|declin\w*|eases?|eased|tumbles?)|\bunemployment (rate )?(diminue|baisse)/i;
+const UNEMP_UP = /\bunemployment(?: rate)?\s+(rises?|rose|climbs?|climbed|jumps?|jumped|ticks? up|increases?|increased)/i;
+// Inflation d'un pays en crise (« Iran… as inflation hits 100% ») : pas le chiffre américain, même si « US » est cité.
+const NON_US_DATA = /\b(iran\w*|venezuel\w*|zimbabwe\w*|leban\w*|argentin\w*|turk(ey|ish)|nigeria\w*|egypt\w*|pakistan\w*|russia\w*)\b|\b(inflation|cpi)\b[^.]{0,20}\b([2-9]\d|\d{3,})(\.\d+)?\s?%/i;
 // Sens du chiffre : la comparaison avec les attentes si le titre la donne, sinon le verbe qui suit l'indicateur
 // (« rises » seul ne compte pas pour les prix : une hausse mensuelle est la norme).
 const HOT_WORDS = /\b(hotter|stronger|higher than expected|above (expectations|forecasts?|estimates?)|beats?|beat)\b/i;
@@ -222,7 +233,7 @@ function dataRelease(t) {
   if (m) return { what: m[1].toLowerCase(), verb: m[2] };
   return JOBS_ADDED.test(t) ? { what: 'payrolls', verb: '' } : null;
 }
-const FOREIGN = /\b(uk|britain|british|euro[ -]?zone|euro[ -]area|europe\w*|eu|german\w*|france|french|japan\w*|tokyo|asia\w*|china|chinese|canada|canadian|australia\w*|india\w*|turkey|turkish|brazil\w*|argentin\w*|russia\w*|mexic\w*|swiss|korea\w*|ftse|dax|nikkei)\b/i;
+const FOREIGN = /\b(uk|britain|british|euro[ -]?zone|euro[ -]area|europe\w*|eu|german\w*|france|french|japan\w*|tokyo|asia\w*|china|chinese|canada|canadian|australia\w*|india\w*|turkey|turkish|brazil\w*|argentin\w*|russia\w*|mexic\w*|swiss|switzerland|hong kong|korea\w*|ftse|dax|nikkei)\b/i;
 // Chiffre d'un seul État ou d'une ville américaine (« Jobless claims dip in Florida ») : pas le chiffre national.
 const US_LOCAL = /\b(in|for) (alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york state|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington state|west virginia|wisconsin|wyoming|the state|[a-z]+ county)\b|\bstate(wide)? (jobless|unemployment)\b/i;
 const USA = /(?<![\w.])(us|u\.s\.|usa|american|united states|fed)(?!\w)/i;
@@ -266,6 +277,12 @@ const OIL_SITE = /\b(refiner\w*|oil (facility|facilities|terminal|port|depot|fie
 const HITS_PLACE = /\b(strikes?|struck|hits?|targets?|targeted|pounds?|pounded|bombs?|bombed)\s+(?:on\s+)?(?:the\s+)?(iran\w*|tehran|israel\w*|saudi\w*|houthis?|yemen\w*|taiwan\w*|syria\w*|lebanon|hezbollah|gaza|riyadh|gulf|ukrain\w*|kyiv|russia\w*|moscow)\b(?!-)/i;
 // Justice, police, manifestations, réseaux financiers visés : pas une frappe militaire.
 const NOT_STRIKE = /\b(execut(es|ed|ion)|protest\w*|police|court|trial|sentenc\w*|financial network|money laundering|smuggling (ring|network))\b/i;
+// Bilan cumulé d'une guerre (« 600,000 troops killed since Moscow invaded ») : un total, pas une escalade du jour.
+const TOLL = /\b(since (moscow |russia |the |its )?(invad\w*|invasion|start|beginning|war began)|since (february |feb\.? )?20\d\d|so far|death toll|in total|killed since|casualt(y|ies) (figures?|estimates?))\b/i;
+// Reportage après coup (école devenue mémorial, funérailles…).
+const AFTERMATH = /\b(memorial|funeral|mourn\w*|in pictures|survivors? recall|anniversary)\b/i;
+// Blocus contourné (« Iranian oil is trickling through the U.S. blockade ») : pas une nouvelle fermeture.
+const BYPASS = /\b(trickl\w*|through the|despite|evad\w*|slips? (past|through)|still (flowing|moving|getting))\b/i;
 const HOT_ZONE = /\b(iran\w*|hormuz|saudi\w*|houthis?|red sea|taiwan\w*|nato|nuclear|tehran|riyadh|gulf)\b/i;
 const NEW_WAR = /\b(declares? war|invades|invaded|invasion of|launch(es|ed)? (a )?(military|ground) (operation|offensive)|nuclear (strike|attack|test))\b/i;
 const ONGOING = /\b(ukrain\w*|russia\w*|kyiv|moscow|gaza|israel\w*|lebanon|hezbollah|hamas|syria\w*|yemen|sudan|kashmir|pakistan|india|north korea\w*|pyongyang)\b/i;
@@ -286,7 +303,7 @@ const TARIFF_NEW = /\b(impos\w*|slaps?|announc\w*|raises?|hikes?|new (\w+ ){0,2}
 const RECAP = /\b(roundup|recap|weekly|this week|last week|this year|so far|in 20\d\d|since 20\d\d|report|reports|analysis|total|record year|h1|q[1-4]|first half|annual|monthly|quarterly|(this|last|past|first|second|third|fourth|monster|record|strong|weak|brutal|best|worst) quarter|in (january|february|march|april|may|june|july|august|september|october|november|december)|(past|last) (week|month|year|\d+ (days|weeks|months)))\b/i;
 // Suite d'un piratage connu : remboursement, enquête, pirate qui déplace le butin (« Hacker turns to Zcash privacy pool »),
 // plan pour combler le trou.
-const FOLLOW_UP = /\b(recover\w*|refund\w*|reimburs\w*|compensat\w*|returns? (the )?(stolen )?funds|returned|bounty|ultimatum|identif\w*|arrest\w*|extradit\w*|sentenc\w*|indict\w*|pleads?|guilty|charged|launder\w*|post-?mortem|anniversary|privacy pools?|mixers?|tornado cash|(hacker|exploiter|attacker)s?\W+(turns?|moves?|moved|swaps?|swapped|bridges?|bridged|sends?|sent|sells?|sold|dumps?|dumped|converts?|converted|deposits?|deposited)|plugs?|plugged|plugging|shortfall|bad debt|hole left|trac(e|es|ed|ing)|attribut\w*|linked to|links? (\$[\d.,]+\w* )?\w* ?(hack|theft|exploit)|north korea\w*|dprk|lazarus|frozen|freez\w*|rollback|explains?|lessons?|pattern|where did|after (the |a |its )?(\$[\d.,]+\s?(m|b|bn|million|billion)?\s)?(hack|exploit|heist|theft))\b/i;
+const FOLLOW_UP = /\b(stolen funds|funds? (were |was )?(moved|transferred)|transferred from|recover\w*|refund\w*|reimburs\w*|compensat\w*|returns? (the )?(stolen )?funds|returned|bounty|ultimatum|identif\w*|arrest\w*|extradit\w*|sentenc\w*|indict\w*|pleads?|guilty|charged|launder\w*|post-?mortem|anniversary|privacy pools?|mixers?|tornado cash|(hacker|exploiter|attacker)s?\W+(turns?|moves?|moved|swaps?|swapped|bridges?|bridged|sends?|sent|sells?|sold|dumps?|dumped|converts?|converted|deposits?|deposited)|plugs?|plugged|plugging|shortfall|bad debt|hole left|trac(e|es|ed|ing)|attribut\w*|linked to|links? (\$[\d.,]+\w* )?\w* ?(hack|theft|exploit)|north korea\w*|dprk|lazarus|frozen|freez\w*|rollback|explains?|lessons?|pattern|where did|after (the |a |its )?(\$[\d.,]+\s?(m|b|bn|million|billion)?\s)?(hack|exploit|heist|theft))\b/i;
 const HACK_TARGET = /\b(protocol|exchange|bridge|wallets?|dex|vault|lending|funds|drained|stolen|users?|hackers?|attackers?|exploiters?|exploit)\b/i;
 const SOCIAL_HACK = /\b(x|twitter|instagram|youtube|discord|telegram|social media|facebook)\s+(accounts?|page|channel|server)\b.{0,20}\b(hack\w*|compromised)|\baccount (was |is )?(hacked|compromised)\b/i;
 const BIG_EXCHANGE = /\b(binance|coinbase|kraken|okx|bybit|bitget|upbit|bithumb|kucoin|gemini|bitfinex|htx|gate\.?io|mexc|crypto\.com|robinhood|hyperliquid)\b/i;
@@ -326,13 +343,16 @@ function firstAction(t, actions) {
 // Chaque règle renvoie { theme, importance, impacts, why } ou null. La première qui répond l'emporte.
 const RULES = [
   ['guerre', t => {
-    if (CEASE.test(t) || CYBER.test(t) || REACTION.test(t) || NOT_STRIKE.test(t)) return null;
+    if (CEASE.test(t) || CYBER.test(t) || REACTION.test(t) || NOT_STRIKE.test(t) || TOLL.test(t) || AFTERMATH.test(t)) return null;
     const military = t.replace(NOT_MILITARY, ' ');
     if (SANCTIONS.test(t) && !WAR_ACT.test(military)) return null; // « US sanctions target Iran's auto sector »
     t = military;
-    const blockade = HOT_ZONE.test(t) && STRAIT.test(t) && CLOSE.test(t) && !REOPEN.test(t);
+    const blockade = HOT_ZONE.test(t) && STRAIT.test(t) && CLOSE.test(t) && !REOPEN.test(t) && !BYPASS.test(t);
     if (!(((WAR_ACT.test(t) || HITS_PLACE.test(t)) && HOT_ZONE.test(t)) || NEW_WAR.test(t) || blockade)) return null;
     const threat = UNCERTAIN.test(t) || THREAT.test(t) || /\b(despite|amid|in spite of)\b/i.test(t); // « despite attacks » : le contexte
+    // Une déclaration sur ce qu'un pays peut ou ne peut pas faire (« Qatar's PM says… can't justify Iranian attacks »,
+    // « Iran can't hit US soil, but it can bomb US bases: Araghchi ») : pas un fait militaire.
+    if (/\b(can[’']?t|cannot|can)\b/i.test(t) && /\b(says?|said)\b|:\s*[\w’' ]{3,40}( at [\w ]+)?$/i.test(t)) return null;
     return {
       theme: 'geo', importance: threat ? 'medium' : 'critical', impacts: [...up('Pétrole', 'Or'), ...down('BTC')],
       why: threat ? "Menace d'escalade dans une zone clé (Golfe, Iran, Taïwan…) : si elle se concrétise, le pétrole et l'or montent souvent et les cryptos baissent."
@@ -348,6 +368,8 @@ const RULES = [
   }],
   ['taux-surprise', t => {
     if (!(MAJOR_CB.test(t) && SURPRISE.test(t) && RATEWORD.test(t)) || UNCERTAIN.test(t) || PREVIEW.test(t)) return null;
+    // « Payrolls unexpectedly drop… Fed's rate-hike pace » : la surprise vient du chiffre de l'emploi, pas d'une décision de taux.
+    if (INFLATION.test(t) || dataRelease(t) || /\b(jobs?|employment|economy)\b/i.test(t)) return null;
     const act = rateAction(t);
     return {
       theme: 'cb', importance: 'critical', impacts: act === 'cut' ? up('BTC', 'Or') : act === 'hike' ? down('BTC') : [],
@@ -395,7 +417,9 @@ const RULES = [
     // Tout ce qui touche la Fed est gardé (nominations, indépendance, discours), au moins en faible importance.
     const official = Boolean(ctx.prefix) && /\bdecisions?\b/i.test(t) && !/\bin addition to\b/i.test(t); // communiqué « Monetary policy decisions » de la BCE
     if (!(CBANK.test(t) && (RATEWORD.test(t) || DECISION.test(t) || official)) && !FED.test(t)) return null;
-    const decided = (DECISION.test(t) || official) && !UNCERTAIN.test(t) && !PREVIEW.test(t);
+    if (dataRelease(t)) return null; // « Payrolls fall by 6,000… case for Fed hikes » : c'est le chiffre de l'emploi
+    // « Trump… Demands Sharp Cuts » : une pression sur la Fed, pas sa décision.
+    const decided = (DECISION.test(t) || official) && !UNCERTAIN.test(t) && !PREVIEW.test(t) && !REQUEST.test(t) && !/\b(demands?|demanding|pressur\w*|blasts?|slams?|trump)\b/i.test(t);
     const act = decided ? rateAction(t) : null;
     // Seule la Fed fait vraiment bouger les cryptos ; les autres banques centrales sont affichées sans flèche.
     const fed = FED.test(t);
@@ -412,15 +436,18 @@ const RULES = [
   ['inflation', t => {
     const rel = dataRelease(t);
     if (!rel && !INFLATION.test(t)) return null;
-    const us = (!FOREIGN.test(t) || USA.test(t)) && !US_LOCAL.test(t);
-    const release = Boolean(rel) && us && !PREVIEW.test(t);
+    const us = (!FOREIGN.test(t) || USA.test(t)) && !US_LOCAL.test(t) && !NON_US_DATA.test(t);
+    // « Consumer Prices Rise 22% in Five Years » dans un article de conseil retraite : un bilan, pas le chiffre du mois.
+    const longRecap = /\b(in|over) (the )?(past |last )?(\d+|two|three|four|five|six|ten) years?\b|\bretirement\b|\bplanning\b/i.test(t);
+    const release = Boolean(rel) && us && !PREVIEW.test(t) && !longRecap;
     const labor = /unemployment|jobless/.test(rel?.what ?? '');
     const jobs = labor || /payrolls|nfp|jobs|job /.test(rel?.what ?? '');
     const verb = rel?.verb ?? '';
     const dir = UP_ANY.test(verb) ? 1 : DOWN.test(verb) ? -1 : 0;
     const vs = t.match(VS_EXPECTED)?.[1].toLowerCase();
     // > 0 : économie ou inflation plus forte, la Fed baissera ses taux moins vite. Chômage en hausse : l'inverse.
-    const heat = labor ? -dir
+    const mixed = (JOBS_DOWN.test(t) && UNEMP_DOWN.test(t)) || (JOBS_UP.test(t) && UNEMP_UP.test(t));
+    const heat = mixed ? 0 : labor ? -dir
       : HOT_WORDS.test(t) !== COOL_WORDS.test(t) ? (HOT_WORDS.test(t) ? 1 : -1)
         : vs && dir ? (vs === 'more' ? dir : -dir)
           : UP_STRONG.test(verb) ? 1 : DOWN.test(verb) ? -1 : 0;
@@ -428,9 +455,10 @@ const RULES = [
     return {
       theme: 'cb', importance: release ? 'medium' : 'low', impacts: bullish ? up('BTC') : bearish ? down('BTC') : [],
       key: release ? dataKey(rel.what, t) : null,
-      why: bearish ? `${jobs ? 'Emploi américain solide' : 'Inflation américaine en hausse'} : la Fed baissera ses taux moins vite, ce qui pèse sur les cryptos.`
-        : bullish ? `${jobs ? 'Emploi américain qui ralentit' : 'Inflation américaine en baisse'} : la Fed pourra baisser ses taux plus vite, ce qui aide les cryptos.`
-          : 'Inflation et emploi décident du rythme des baisses de taux de la Fed.',
+      why: bearish ? `${jobs ? 'Emploi américain solide' : 'Inflation américaine en hausse'} : la Fed a plus de raisons de garder des taux élevés, ce qui pèse souvent sur les cryptos.`
+        : bullish ? `${jobs ? 'Emploi américain qui ralentit' : 'Inflation américaine en baisse'} : la Fed a moins de raisons de garder des taux élevés, ce qui aide souvent les cryptos.`
+          : mixed && release ? 'Chiffres de l\'emploi contradictoires (des emplois perdus mais un chômage en baisse, ou l\'inverse) : effet incertain sur les décisions de la Fed.'
+            : 'Inflation et emploi décident en grande partie des prochaines décisions de taux de la Fed.',
     };
   }],
   ['droits-de-douane', t => {
@@ -448,7 +476,8 @@ const RULES = [
   ['sanctions', t => {
     if (!SANCTIONS.test(t)) return null;
     const oil = OIL_SANCTION.test(t);
-    const act = /\b(impos\w*|new|slaps?|announc\w*|targets?|targeted|expands?|tightens?|widens?|hits?|additional|fresh|lifts?|lifted|eases?|eased)\b/i.test(t)
+    const act = /\b(impos\w*|slaps?|announc\w*|targets?|targeted|expands?|tightens?|widens?|lifts?|lifted|eases?|eased|(new|additional|fresh|more) sanctions)\b/i.test(t)
+      && !/\b(left to|in demand|old |rust)\b/i.test(t)
       && !/\b(despite|risks?|evad\w*|evasion|skirt\w*|circumvent\w*|bypass\w*|dodg\w*)\b/i.test(t);
     return {
       theme: 'geo', importance: oil && act ? 'medium' : 'low', impacts: oil ? up('Pétrole') : [],
@@ -458,7 +487,9 @@ const RULES = [
   ['cessez-le-feu', t => {
     const reopen = STRAIT.test(t) && REOPEN.test(t) && /\b(oil|crude|tankers?|shipping|exports?|traffic|blockade)\b/i.test(t);
     if (!(CEASE.test(t) || reopen) || !(HOT_ZONE.test(t) || ONGOING.test(t))) return null;
-    const hot = HOT_ZONE.test(t);
+    // « Hegseth says War Powers deadline doesn't apply because of ceasefire » : une déclaration sur une trêve déjà en place.
+    const news = !(/\b(says?|said|because of|due to|under the)\b/i.test(t) && !/\b(agree\w*|reach\w*|announc\w*|sign\w*|collaps\w*|breaks? down|violat\w*)\b/i.test(t));
+    const hot = HOT_ZONE.test(t) && news;
     return {
       theme: 'geo', importance: hot ? 'medium' : 'low', impacts: hot ? down('Pétrole', 'Or') : [],
       why: 'Baisse des tensions : le pétrole et l\'or perdent souvent une partie de leur prime de risque.',
@@ -468,7 +499,8 @@ const RULES = [
     if (!HOT_ZONE.test(t) || !(POSTURE.test(t) || DIPLOMACY.test(t) || THREAT.test(t))) return null;
     // Une déclaration (« Zelensky warns », « …: Donald Trump ») n'est pas un mouvement de troupes.
     const said = /\b(says?|said|claims?|warns?|warned|vows?|accuses?)\b|:\s*[\w. ]{3,30}$/i.test(t);
-    const posture = POSTURE.test(t) && !DIPLOMACY.test(t) && !said && !REACTION.test(t);
+    const accident = /\b(fire|blaze|accident\w*|kills? \w+ at|leak)\b/i.test(t); // incendie dans un centre de recherche : pas une démonstration de force
+    const posture = POSTURE.test(t) && !DIPLOMACY.test(t) && !said && !REACTION.test(t) && !accident;
     return {
       theme: 'geo', importance: posture ? 'medium' : 'low', impacts: [],
       why: posture ? "Tensions militaires dans une zone clé : une escalade ferait monter le pétrole et l'or."
@@ -482,7 +514,10 @@ const RULES = [
     const assets = tk.length ? tk : ['Crypto'];
     const isUp = ETF_UP.test(t) && !ETF_DOWN.test(t), isDown = ETF_DOWN.test(t) && !ETF_UP.test(t);
     return {
-      theme: 'etf', importance: ((amt >= NEWS.etfMediumUsd && !RECAP.test(t)) || ETF_EVENT.test(t)) && !ETF_NICHE.test(t) ? 'medium' : 'low', amountUsd: amt,
+      // Gros flux d'argent entrant ou sortant, ou feu vert / lancement aux États-Unis. Pas les pertes latentes, le volume
+      // échangé ni les « could » : ce n'est pas de l'argent qui entre ou sort.
+      theme: 'etf', importance: ((amt >= NEWS.etfMediumUsd && !RECAP.test(t) && /\b((in|out)flows?|bleed\w*|shed|lose|loses|lost|pull\w*|exits?|attract\w*|draws?)\b/i.test(t)) || (ETF_EVENT.test(t) && !FOREIGN.test(t)))
+        && !ETF_NICHE.test(t) && !UNCERTAIN.test(t) && !/\b(unrealized|losses|trades? \$|volume)\b/i.test(t) ? 'medium' : 'low', amountUsd: amt,
       impacts: isUp ? up(...assets) : isDown ? down(...assets) : [],
       why: isUp ? 'Argent qui entre dans les ETF : les fonds doivent acheter les cryptos correspondantes.'
         : isDown ? 'Argent qui sort des ETF : les fonds revendent les cryptos correspondantes.'
@@ -512,7 +547,8 @@ const RULES = [
     const buy = BUYS.test(t) && !SELLS.test(t), sell = SELLS.test(t) && !BUYS.test(t);
     if (!buy && !sell) return null;
     const amt = amountUsd(t);
-    const importance = amt >= NEWS.whaleMediumUsd ? 'medium' : 'low';
+    // « Metaplanet may sell… », « liquidation risk for Trump Media's loan » : une possibilité, pas une vente.
+    const importance = amt >= NEWS.whaleMediumUsd && !UNCERTAIN.test(t) && !/\brisks?\b|\btargets?\b|\bslash\w*/i.test(t) ? 'medium' : 'low';
     return {
       theme: 'whale', importance, amountUsd: amt, impacts: buy ? up(tk[0]) : down(tk[0]),
       why: buy ? 'Un gros détenteur connu achète : de la demande en plus sur le marché.'
@@ -585,10 +621,14 @@ export function classify(title, ctx = {}) {
 
 const EXCHANGES = /^(binance(us)?|coinbase( institutional)?|kraken|bitfinex|okx|okex|bybit|bitget|htx|huobi|kucoin|gemini|bitstamp|crypto\.?com|gate\.?io|mexc|upbit|bithumb|robinhood|bitso|deribit|bitmex|poloniex|bitflyer|bitvavo|bingx|whitebit|hyperliquid)$/i;
 
+// Coinbase Institutional (Coinbase Prime / Custody) garde les bitcoins de la plupart des ETF américains : ses gros
+// mouvements sont souvent des transferts de garde, pas des achats ni des ventes sur la plateforme.
+const CUSTODIAN = /^coinbase (institutional|prime|custody)$/i;
+
 const place = s => {
   const name = String(s || '').replace(/#/g, '').trim();
   if (/unknown/i.test(name)) return { name: 'un portefeuille inconnu', exchange: false, known: false };
-  return { name, exchange: EXCHANGES.test(name), known: true };
+  return { name, exchange: EXCHANGES.test(name) && !CUSTODIAN.test(name), custodian: CUSTODIAN.test(name), known: true };
 };
 
 export function parseWhale(text) {
@@ -622,6 +662,7 @@ export function whaleNews(w, projects = []) {
     // « de Binance vers Binance Beacon Deposit » : l'exchange déplace ses propres fonds (staking, portefeuille froid).
     const firstWord = p => p.name.split(/\s+/)[0].toLowerCase();
     if (w.from.known && w.to.known && firstWord(w.from) === firstWord(w.to)) why = 'Transfert interne à un exchange : ni achat ni vente.';
+    else if (w.from.custodian || w.to.custodian) why = 'Mouvement chez Coinbase Institutional, qui garde les bitcoins de la plupart des ETF américains : souvent un simple transfert de garde, ni achat ni vente.';
     else if (w.to.exchange && !w.from.exchange) {
       if (stable) { impacts = up('Crypto'); why = 'Des stablecoins arrivent sur un exchange : souvent pour acheter des cryptos.'; } else { impacts = down(w.token); why = 'Gros dépôt sur un exchange : souvent le signe d\'une vente à venir.'; }
     } else if (w.from.exchange && !w.to.exchange) {
@@ -666,7 +707,45 @@ export function similar(a, b) {
   return inter >= 3 && (inter / union >= 0.4 || inter / Math.min(A.size, B.size) >= 0.7);
 }
 
+// Chiffres qui identifient un fait (« $715.6 million », « $716M », « 6,000 jobs », « 4.6% ») : deux titres du même
+// thème qui citent le même chiffre parlent de la même chose, même avec des mots très différents.
+export function facts(title) {
+  const t = String(title || '');
+  const out = [];
+  const unit = u => ({ b: 1e9, bn: 1e9, billion: 1e9, m: 1e6, mn: 1e6, mln: 1e6, million: 1e6, k: 1e3, thousand: 1e3 })[String(u || '').toLowerCase()] ?? 1;
+  for (const m of t.matchAll(/\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(billion|bn|b|million|mln|mn|m|thousand|k)?\b|(\d+(?:\.\d+)?)\s?(billion|million)\b/gi)) {
+    const v = Number((m[1] ?? m[3]).replace(/,/g, '')) * unit(m[2] ?? m[4]);
+    if (v >= 1e5) out.push(v);
+  }
+  // Nombres avec séparateur de milliers (« 6,000 », « 600,000 ») et pourcentages (« 4.6% »), hors années.
+  for (const m of t.replace(/\$\s?[\d,.]+\s?(billion|bn|b|million|mln|mn|m|thousand|k)?\b/gi, ' ').matchAll(/(?<![\d.,$])(\d{1,3}(?:,\d{3})+)(?![\d,])|(?<![\d.])(\d+\.\d+|\d+)\s?%/g)) {
+    if (m[1]) out.push(Number(m[1].replace(/,/g, '')));
+    else out.push(`${m[2]}%`);
+  }
+  return out;
+}
+
+// Deux chiffres égaux à 0,5 % près (« 715.6 » et « 716 », « 535 » et « 536 ») : le même fait arrondi différemment.
+// Les montants trop ronds (« $1 billion », « 100,000 ») ne suffisent pas : trop de titres différents les citent.
+const sameFact = (a, b) => (typeof a === 'string' || typeof b === 'string' ? a === b
+  : Math.abs(a - b) <= 0.005 * Math.max(a, b) && !(/^[1-9]0*$/.test(String(Math.round(a / 10 ** Math.floor(Math.log10(a) - 1)))) && /^[1-9]0*$/.test(String(Math.round(b / 10 ** Math.floor(Math.log10(b) - 1))))));
+
+export function sameStory(a, b) {
+  if (a.theme !== b.theme && !(a.key && a.key === b.key)) return false;
+  const fa = a.facts ?? facts(a.titleEn), fb = b.facts ?? facts(b.titleEn);
+  if (!fa.length || !fb.length || !fa.some(x => fb.some(y => sameFact(x, y)))) return false;
+  // Au moins un mot en commun en plus du chiffre (« ETF », « bitcoin », « jobs »…), et pas deux émetteurs différents.
+  const A = a.words ?? words(a.titleEn), B = b.words ?? words(b.titleEn);
+  const ea = entities(A), eb = entities(B);
+  if (ea.size && eb.size && ![...ea].some(e => eb.has(e))) return false;
+  return [...A].some(w => !/\d/.test(w) && B.has(w));
+}
+
 const rank = i => i.rank ?? 1;
+
+// Sites qui republient de vieilles infos comme si elles étaient du jour (vu le 2026-10-30 et le 2026-12-06 :
+// « Brent au-dessus de 117 $ » quand le Brent valait 92 $) : leurs titres ne sont plus gardés.
+export const BLOCKED_SOURCES = /^(energies ?media|energiesmedia\.com|theopenpress\.in)$/i;
 
 // Médias sérieux, en plus des agences et des sources officielles (rank ≥ 2) : grands titres de la finance et de
 // l'info, presse spécialisée crypto et pétrole, canaux Telegram rapides et fiables. Google News ramène aussi des
@@ -683,13 +762,18 @@ function confirmed(level, nSources, members) {
 
 // Regroupe les news qui parlent de la même chose (même jour, mots en commun). Les anciennes news passent en premier
 // pour garder leur identifiant, leur heure et leur traduction.
+// Fenêtres : mots en commun le même jour ; même chiffre officiel (emploi, inflation, décision de taux : clé) sur 48 h ;
+// même chiffre cité (« ETF : −715,6 M$ ») sur toute la durée du fil, car les médias reprennent un fait pendant des jours.
 export function cluster(items) {
   const groups = [];
   for (const it of items) {
     it.words ??= words(it.titleEn);
+    it.facts ??= facts(it.titleEn);
     const g = it.kind === 'whale' ? null
-      : groups.find(c => c.kind !== 'whale' && Math.abs(c.time - it.time) <= 24 * HOUR
-        && c.members.some(m => similar(m, it) || (it.key && m.key === it.key && Math.abs(m.time - it.time) <= 12 * HOUR)));
+      : groups.find(c => c.kind !== 'whale' && c.members.some(m => {
+        const dt = Math.abs(m.time - it.time);
+        return (dt <= 24 * HOUR && similar(m, it)) || (it.key && m.key === it.key && dt <= 48 * HOUR) || (dt <= NEWS.keepHours * HOUR && sameStory(m, it));
+      }));
     if (g) { g.members.push(it); g.time = Math.min(g.time, it.time); } else groups.push({ kind: it.kind, time: it.time, members: [it] });
   }
   return groups.map(({ members }) => {
@@ -705,7 +789,8 @@ export function cluster(items) {
     // Un seul média peu connu (blog, télé locale, communiqué) : gardée en faible importance tant qu'un média sérieux
     // ou un deuxième média ne l'a pas reprise. Les baleines sont des données, pas des articles.
     const unverified = top.kind !== 'whale' && sources.length < 2 && !trusted(members, sources);
-    const checked = unverified ? 'low' : confirmed(raw(top), sources.length, members);
+    const doubt = members.map(m => m.doubt).find(Boolean) ?? null;
+    const checked = unverified || doubt ? 'low' : confirmed(raw(top), sources.length, members);
     return {
       id: members[0].id,
       // Identifiants de toutes les news regroupées : elles ne sont plus rajoutées aux mises à jour suivantes.
@@ -714,7 +799,9 @@ export function cluster(items) {
       title: top.title ?? null, titleEn: top.titleEn, lang: top.lang ?? 'en',
       link: top.link, source: top.source ?? top.sources?.[0] ?? null,
       sources: sources.slice(0, 12), count: Math.max(sources.length, ...members.map(m => m.count ?? 0)),
-      theme: top.theme, raw: raw(top), importance: checked, impacts: checked === 'low' ? [] : top.impacts, why: top.why, rule: top.rule,
+      theme: top.theme, raw: raw(top), importance: checked, impacts: checked === 'low' ? [] : top.impacts, why: doubt ? doubtWhy(doubt) : top.why, rule: top.rule,
+      ...(doubt && { doubt }),
+      ...(top.burst && { burst: top.burst }),
       ...(unverified && { unverified: true }),
       amountUsd: members.map(m => m.amountUsd).filter(v => v != null).sort((x, y) => y - x)[0] ?? null,
       projectId: members.map(m => m.projectId).find(Boolean) ?? null,
@@ -730,7 +817,13 @@ export function cluster(items) {
 // au bout de 72 h). Les baleines ne changent pas.
 export function reclassify(items, ctxOf) {
   return (items || []).flatMap(i => {
-    if (i.kind === 'whale' || !i.titleEn) return [i];
+    if (i.kind === 'whale') {
+      // Baleines : le message d'origine est relu avec les règles du jour (seuils, Coinbase Institutional).
+      const w = !i.burst && parseWhale(i.titleEn);
+      const hit = w && whaleNews(w, ctxOf(i).projects);
+      return [hit ? { ...i, theme: hit.theme, raw: hit.importance, importance: hit.importance, impacts: hit.impacts, why: hit.why } : i];
+    }
+    if (!i.titleEn) return [i];
     const hit = classify(i.titleEn, ctxOf(i));
     // Un à-côté de conflit (SIDE_STORY) déjà en ligne quitte le fil.
     if (!hit && ['conflit', 'tensions'].includes(i.rule)) return [];
@@ -785,6 +878,71 @@ export function priceReaction(item, bars, now = Date.now()) {
   return { asset, pct, minutes: PRICE_REACTION.minutes, ...(Math.abs(pct) >= PRICE_REACTION.strong[asset] && { strong: true }) };
 }
 
+// ---------- Chiffres à vérifier ----------
+// Un titre qui donne un prix (« Brent tops $117 », « Bitcoin falls to $50,000 ») est comparé au vrai prix du moment
+// (bougies OKX de 15 minutes). Un écart trop grand trahit une vieille info recyclée ou une erreur du média : la news
+// passe en faible importance, avec un avertissement.
+const CLAIM_ASSETS = [
+  ['BTC', /\b(bitcoin|btc)\b/i, 1000, 1e6],
+  ['ETH', /\b(ether|ethereum|eth)\b/i, 50, 1e5],
+  ['SOL', /\b(solana|sol)\b/i, 2, 5000],
+  ['Pétrole', /\b(brent|crude|wti|oil)\b/i, 15, 300],
+];
+const CLAIM_BELOW = /\b(below|under|beneath|falls?|fell|drops?|dropped|sinks?|sank|slides?|slid|tumbles?|tumbled|plunges?|plunged|crash\w*|dips?|dipped|slumps?|slumped|lows?)\b/i;
+const CLAIM_ABOVE = /\b(above|over|tops?|topped|exceeds?|exceeded|surpass\w*|breaks?|broke|crosses|crossed|past|highs?|climbs?|climbed|rises?|rose|jumps?|jumped|surges?|surged|soars?|soared|rall\w*|spikes?|spiked)\b/i;
+const ASSET_NAME = { BTC: 'le BTC', ETH: "l'ETH", SOL: 'le SOL', Pétrole: 'le Brent' };
+
+export function priceClaims(title) {
+  const t = String(title || '');
+  if (UNCERTAIN.test(t) || PREVIEW.test(t) || commentary(t) || /\b(targets?|predict\w*|forecasts?|calls? for|sees?)\b/i.test(t)) return [];
+  const out = [];
+  for (const [asset, re, min, max] of CLAIM_ASSETS) {
+    const m = t.match(re);
+    if (!m) continue;
+    const after = t.slice(m.index + m[0].length);
+    const p = after.match(/^([^$]{0,60}?)\$\s?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(k)?(?!\s?(?:billion|bn|million|mln|mn|m|trillion|tn|b)\b)(?![\d,.])/i);
+    if (!p || CLAIM_ASSETS.some(([a, r]) => a !== asset && r.test(p[1]))) continue;
+    const value = Number(p[2].replace(/,/g, '')) * (p[3] ? 1000 : 1);
+    if (!(value >= min && value <= max)) continue;
+    const dir = CLAIM_BELOW.test(p[1]) ? 'below' : CLAIM_ABOVE.test(p[1]) ? 'above' : 'at';
+    out.push({ asset, value, dir });
+  }
+  return out;
+}
+
+const fmtPrice = v => `${v.toLocaleString('fr-FR', { maximumFractionDigits: v >= 1000 ? 0 : v >= 100 ? 1 : 2 })} $`;
+export const doubtWhy = d => `Chiffre douteux : le titre parle de ${fmtPrice(d.claimed)}, mais ${ASSET_NAME[d.asset] ?? d.asset} valait ${fmtPrice(d.actual)} à ce moment-là, et n'en était pas proche la veille. Sans doute une vieille info reprise comme neuve, ou une erreur du média.`;
+
+// Prix de l'actif dans les 36 h avant la news (un titre du soir raconte souvent le plus bas de la nuit) : plus bas et
+// plus haut des bougies, et dernier prix. null si la news est plus ancienne que les bougies.
+function rangeBefore(series, time) {
+  if (!series?.length || time < series[0].t) return null;
+  const win = series.filter(b => b.t <= time && b.t >= time - 36 * HOUR);
+  if (!win.length) return null;
+  const vals = win.flatMap(b => [b.o, b.c]);
+  return { low: Math.min(...vals), high: Math.max(...vals), last: win.at(-1).c };
+}
+
+// Marque les news dont le prix cité ne colle pas avec le marché des 36 h précédentes : « au-dessus de 117 $ » alors que
+// le prix n'a jamais dépassé 105 $, « tombe à 40 000 $ » alors qu'il n'est jamais descendu sous 44 000 $, un prix
+// « à » plus de 12 % de tout ce qui s'est échangé. Le marquage reste d'une mise à jour à l'autre.
+export function checkClaims(items, bars) {
+  for (const i of items) {
+    if (i.kind === 'whale' || !i.titleEn) continue;
+    if (!i.doubt) {
+      for (const c of priceClaims(i.titleEn)) {
+        const r = rangeBefore(bars?.[c.asset], i.time);
+        if (!r) continue;
+        const off = c.dir === 'above' ? r.high < c.value * 0.9 : c.dir === 'below' ? r.low > c.value * 1.1
+          : r.high < c.value * 0.88 || r.low > c.value * 1.12;
+        if (off) { i.doubt = { asset: c.asset, claimed: c.value, actual: Math.round(r.last * 100) / 100 }; break; }
+      }
+    }
+    if (i.doubt) Object.assign(i, { importance: 'low', impacts: [], why: doubtWhy(i.doubt) });
+  }
+  return items;
+}
+
 // Identifiant court et stable (FNV-1a).
 export function hashId(s) {
   let h = 0x811c9dc5;
@@ -817,18 +975,73 @@ function calmOngoingWars(items) {
   }
 }
 
+// ---------- Rafales de baleines ----------
+// Plusieurs gros transferts du même token, du même exchange vers des portefeuilles inconnus (ou l'inverse), en
+// quelques heures : le plus souvent l'exchange qui range ses propres réserves (montants ronds : 43 999 BTC, 39 999 BTC…).
+// Une seule ligne pour toute la rafale, en faible importance : ce n'est ni un achat ni une vente sur le marché.
+export const BURST = { minCount: 3, gapHours: 3 };
+
+function burstKey(i) {
+  if (i.kind !== 'whale') return null;
+  if (i.burst) return `${i.burst.token}|${i.burst.dir}|${i.burst.ex}`;
+  const w = parseWhale(i.titleEn);
+  if (!w?.from || !w?.to) return null;
+  if (w.from.exchange && !w.to.known) return `${w.token}|out|${w.from.name}`;
+  if (w.to.exchange && !w.from.known) return `${w.token}|in|${w.to.name}`;
+  return null;
+}
+
+export function groupWhaleBursts(items) {
+  const byKey = new Map();
+  for (const i of [...items].sort((a, b) => a.time - b.time)) {
+    const k = burstKey(i);
+    if (!k) continue;
+    const runs = byKey.get(k) ?? [];
+    const last = runs.at(-1);
+    const lastTime = last && Math.max(...last.map(m => m.burst?.last ?? m.time));
+    if (last && i.time - lastTime <= BURST.gapHours * HOUR) last.push(i); else runs.push([i]);
+    byKey.set(k, runs);
+  }
+  const merged = new Set(), out = [];
+  for (const [k, runs] of byKey) {
+    for (const run of runs) {
+      const n = run.reduce((s, m) => s + (m.burst?.n ?? 1), 0);
+      if (n < BURST.minCount || run.length < 2 && !run[0].burst) continue;
+      const [token, dir, ex] = k.split('|');
+      const usd = run.reduce((s, m) => s + (m.burst?.usd ?? m.amountUsd ?? 0), 0);
+      const first = Math.min(...run.map(m => m.time)), last = Math.max(...run.map(m => m.burst?.last ?? m.time));
+      const hours = Math.max(1, Math.round((last - first) / HOUR));
+      const de = /^[aeiouyàâéèêîô]/i.test(ex) ? `d'${ex}` : `de ${ex}`;
+      const title = dir === 'out'
+        ? `${n} gros transferts de ${token} ${de} vers des portefeuilles inconnus en ${hours} h (${fmtUsd(usd)} en tout)`
+        : `${n} gros transferts de ${token} de portefeuilles inconnus vers ${ex} en ${hours} h (${fmtUsd(usd)} en tout)`;
+      run.forEach(m => merged.add(m));
+      const head = run.find(m => m.burst) ?? run[0];
+      out.push({
+        ...head, id: head.id, ids: [...new Set(run.flatMap(m => m.ids ?? [m.id]))].slice(-40), time: first,
+        title, titleEn: `${n} ${token} transfers ${dir === 'out' ? `from ${ex} to unknown wallets` : `from unknown wallets to ${ex}`}`, lang: 'fr',
+        theme: 'whale', raw: 'low', importance: 'low', impacts: [], amountUsd: usd, rule: 'baleine-rafale', count: 1, sources: ['Whale Alert'],
+        why: `Plusieurs gros transferts ${dir === 'out' ? `sortis ${de}` : `arrivés sur ${ex}`} en peu de temps : le plus souvent la plateforme qui déplace ses propres réserves. Ni achat ni vente sur le marché.`,
+        burst: { token, dir, ex, n, usd, last },
+      });
+    }
+  }
+  return [...items.filter(i => !merged.has(i)), ...out];
+}
+
 // Fusionne les anciennes news et les nouvelles, regroupe, garde 72 h.
 // Les petits mouvements de baleines sont limités aux plus récents pour ne pas noyer le fil, et les news de faible
 // importance laissent la place aux autres : une news critique reste 72 h même un jour très chargé.
 export function buildFeed(previous, fresh, now = Date.now()) {
   const since = now - NEWS.keepHours * HOUR;
-  const prev = (previous || []).filter(i => i.time >= since).map(i => ({ ...i, words: undefined }));
+  const prev = (previous || []).filter(i => i.time >= since && !BLOCKED_SOURCES.test(i.source ?? '')).map(i => ({ ...i, words: undefined, facts: undefined }));
   const known = new Set(prev.flatMap(i => i.ids ?? [i.id]));
   const seen = new Set();
   const add = fresh
+    .filter(i => !BLOCKED_SOURCES.test(i.source ?? ''))
     .filter(i => i.time >= since && i.time <= now + HOUR && !known.has(i.id) && !seen.has(i.id) && seen.add(i.id))
     .sort((a, b) => a.time - b.time);
-  const items = cluster([...prev.sort((a, b) => a.time - b.time), ...add]);
+  const items = groupWhaleBursts(cluster([...prev.sort((a, b) => a.time - b.time), ...add]));
   calmOngoingWars(items);
   let smallWhales = 0, low = 0;
   const kept = items.sort((a, b) => b.time - a.time)

@@ -2,7 +2,7 @@
 // Le graphique empile des panneaux qui partagent l'axe du temps (comme les indicateurs sous un graphique de trading) :
 // chaque courbe garde sa propre échelle, sans double axe.
 import { esc, fmt, money, pct, price } from './format.js';
-import { DAY, sma, sortTop, tallyText } from './marche-lib.js';
+import { DAY, seasonText, sma, sortTop, tallyText } from './marche-lib.js';
 import { drawPanes } from './chart.js';
 
 const $ = id => document.getElementById(id);
@@ -188,7 +188,7 @@ function season(s, top) {
       <div class="as-track"><i style="left:${Math.min(100, Math.max(0, s.value))}%"></i></div>
       <div class="as-scale"><span>Bitcoin</span><b class="num">${s.value}</b><span>Altcoins</span></div>
     </div>
-    <p class="tally">${s.beat} des ${s.total} plus grosses cryptos font mieux que BTC sur 30 jours (BTC\u00a0${pct(s.btc30d)}). Saison des altcoins à partir de 75, saison du Bitcoin à 25 ou moins.</p>
+    <p class="tally">${seasonText(s, pct)}</p>
     <p class="as-list"><span class="muted">Les plus fortes face à BTC :</span> ${s.best.map(c => `${name(c)}\u00a0${pct(c.vsBtc)}`).join(' · ')}</p>`;
 }
 

@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { attempt, fetchJson, fetchText, mapLimit } from './lib/http.mjs';
 import {
-  LEVEL, NEWS, PRICE_REACTION, RULES_VERSION, THEMES, buildFeed, priceReaction, classify, decode, hashId, headline, isCrypto, parseFeed, parseTelegram, parseWhale,
+  LEVEL, NEWS, PRICE_REACTION, RULES_VERSION, THEMES, buildFeed, checkClaims, priceReaction, classify, decode, hashId, headline, isCrypto, parseFeed, parseTelegram, parseWhale,
   reclassify, splitSource, tidy, whaleNews,
 } from './lib/news.mjs';
 
@@ -200,6 +200,9 @@ async function main() {
     if (r.ok && r.value?.code === '0') bars[asset] = r.value.data.map(row => ({ t: Number(row[0]), o: Number(row[1]), c: Number(row[4]) })).sort((a, b) => a.t - b.t);
   }));
   sources.prix = { name: 'OKX (prix)', status: Object.keys(bars).length ? 'ok' : 'erreur', read: Object.keys(bars).length };
+  // Prix cités dans les titres comparés au vrai prix du moment.
+  checkClaims(items, bars);
+  for (const i of items.filter(x => x.doubt)) console.log(`Chiffre douteux : ${i.titleEn.slice(0, 100)} · ${i.source} (cité ${i.doubt.claimed}, réel ${i.doubt.actual})`);
   for (const i of items) {
     const r = priceReaction(i, bars, now);
     if (r) i.reaction = r; else delete i.reaction;

@@ -220,6 +220,13 @@ jobs:
         continue-on-error: true
         run: cat paire-gz.txt
 
+      # Sur une autre branche : capitalisation et saison des altcoins en fin de journal, pour construire un aperçu.
+      - name: Aperçu Marché
+        if: env.PUBLISH != 'true'
+        continue-on-error: true
+        run: |
+          jq -c '{marketCap: .tiles.marketCap, altseason: (.altseason | del(.history))}' _site/data/marche.json
+
       - name: Données des prix
         if: env.PUBLISH != 'true'
         continue-on-error: true
