@@ -10,6 +10,7 @@ import { mergeFlows, parseFarside } from '../js/outils-data.js';
 import { mergePoints } from '../js/marche-lib.js';
 import { candleStats } from '../js/bougie-lib.js';
 import { liquidationSummary, positionsOf } from '../js/liquidations-lib.js';
+import { addSnapshot, allPositions, groupBook, grosSummary, marketRows } from '../js/hyperliquid-lib.js';
 
 const argv = process.argv.slice(2);
 const args = Object.fromEntries(argv.flatMap((a, i) => (a.startsWith('--') ? [[a.slice(2), argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true]] : [])));
@@ -137,26 +138,39 @@ const HL = 'https://api.hyperliquid.xyz/info';
 const hlPost = body => fetchJson(HL, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' }, retries: 2 });
 async function liquidations(previous) {
   const board = await fetchJson('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard', { retries: 2, timeout: 60_000 });
-  // Volume de la semaine d'un compte (classement public) : les traders actifs utilisent plus de levier que les plus riches.
-  const weekVol = r => Number((r.windowPerformances || []).find(w => w?.[0] === 'week')?.[1]?.vlm) || 0;
-  const rows = (board?.leaderboardRows || []).map(r => ({ user: r.ethAddress, value: Number(r.accountValue) || 0, vol: weekVol(r) })).filter(r => /^0x[0-9a-fA-F]{40}$/.test(r.user));
+  // Volume de la semaine et gain depuis le début d'un compte (classement public).
+  const perf = (r, w, k) => Number((r.windowPerformances || []).find(x => x?.[0] === w)?.[1]?.[k]) || 0;
+  const rows = (board?.leaderboardRows || []).map(r => ({ user: r.ethAddress, value: Number(r.accountValue) || 0, vol: perf(r, 'week', 'vlm'), pnl: perf(r, 'allTime', 'pnl') }))
+    .filter(r => /^0x[0-9a-fA-F]{40}$/.test(r.user));
   if (rows.length < 50) throw new Error(`classement Hyperliquid : ${rows.length} comptes`);
-  // Les plus gros comptes (souvent peu de levier) + les plus actifs de la semaine (souvent beaucoup de levier).
+  // Les coffres (vaults, dont HLP, le teneur de marché d'Hyperliquid) placent l'argent des autres : on les sort des « gros comptes ».
+  const vaults = new Set();
+  try {
+    const list = await fetchJson('https://stats-data.hyperliquid.xyz/Mainnet/vaults', { retries: 1, timeout: 60_000 });
+    for (const v of list || []) { const a = v?.summary?.vaultAddress ?? v?.vaultAddress; if (a) vaults.add(a.toLowerCase()); }
+  } catch (e) { console.log(`Coffres Hyperliquid indisponibles : ${e.message}`); }
+  // Les plus gros comptes (souvent peu de levier), les plus gagnants depuis le début, les plus actifs de la semaine (souvent beaucoup de levier).
   const nRich = Number(process.env.DINEXO_HL_RICH || 300);
+  const nWin = Number(process.env.DINEXO_HL_WIN || 200);
   const nActive = Number(process.env.DINEXO_HL_ACTIVE || 900);
   const picked = new Map();
-  for (const r of [...rows].sort((a, b) => b.value - a.value).slice(0, nRich)) picked.set(r.user, r);
-  for (const r of [...rows].filter(r => r.value >= 1000).sort((a, b) => b.vol - a.vol)) { if (picked.size >= nRich + nActive) break; picked.set(r.user, r); }
+  const add = (r, g) => { const x = picked.get(r.user) ?? { ...r, groups: [] }; x.groups.push(g); picked.set(r.user, x); };
+  for (const r of [...rows].sort((a, b) => b.value - a.value).slice(0, nRich)) add(r, 'rich');
+  for (const r of [...rows].filter(r => r.value >= 10_000).sort((a, b) => b.pnl - a.pnl).slice(0, nWin)) add(r, 'win');
+  let active = 0;
+  for (const r of [...rows].filter(r => r.value >= 1000).sort((a, b) => b.vol - a.vol)) { if (active >= nActive) break; add(r, 'active'); active++; }
   const accounts = [...picked.values()];
   const [meta, ctxs] = await hlPost({ type: 'metaAndAssetCtxs' });
   const ctx = Object.fromEntries(meta.universe.map((u, i) => [u.name, ctxs[i]]));
   const pos = { BTC: [], ETH: [] };
+  const book = [];
   let failed = 0;
   // Hyperliquid accepte environ 600 lectures de compte par minute : 4 en parallèle, une pause entre chaque.
   await mapLimit(accounts, 4, async a => {
     try {
       const st = await hlPost({ type: 'clearinghouseState', user: a.user });
       for (const coin of Object.keys(pos)) for (const p of positionsOf(st, coin)) pos[coin].push({ ...p, account: a.user });
+      if (!vaults.has(a.user.toLowerCase())) book.push({ groups: a.groups, positions: allPositions(st) });
     } catch { failed++; }
     if (process.env.DINEXO_FAST !== '1') await sleep(350);
   });
@@ -174,7 +188,52 @@ async function liquidations(previous) {
     const hist = (previous?.liquidations?.[k]?.history || []).filter(h => h[0] !== today).concat([snap]).slice(-400);
     out[k] = { ...m, oi, seen: m.longs + m.shorts, history: hist };
   }
-  return out;
+  // Gros comptes : part de l'argent à l'achat par crypto et par groupe, une photo par jour.
+  const counts = Object.fromEntries(['rich', 'win', 'active'].map(g => [g, book.filter(b => b.groups.includes(g)).length]));
+  counts.all = book.length;
+  counts.vaults = accounts.length - failed - book.length;
+  const gros = grosSummary(groupBook(book), { day: today, previous: previous?.hyperliquid?.gros, counts });
+  // Pour chaque crypto suivie : total ouvert sur Hyperliquid, pour savoir quelle part on voit.
+  for (const coin of Object.keys(gros.coins)) gros.coins[coin].oi = Math.round(Number(ctx[coin]?.openInterest) * Number(ctx[coin]?.markPx)) || null;
+  return { liq: out, gros };
+}
+
+// Marchés Hyperliquid : les 30 perpétuels les plus échangés, funding (maintenant et moyenne 7 jours), écart avec Binance
+// et Bybit, positions ouvertes. On garde notre propre historique quotidien (Hyperliquid ne le publie plus depuis avril 2026).
+async function hlMarkets(previous) {
+  const [meta, ctxs] = await hlPost({ type: 'metaAndAssetCtxs' });
+  const predicted = await hlPost({ type: 'predictedFundings' }).catch(() => null);
+  const atCap = await hlPost({ type: 'perpsAtOpenInterestCap' }).catch(() => []);
+  const first = marketRows(meta, ctxs, { predicted, atCap });
+  const extras = {};
+  const now = Date.now();
+  // Lectures plus lourdes : une à la fois, avec une pause, pour rester sous la limite d'Hyperliquid.
+  for (const r of first.slice(0, Number(process.env.DINEXO_HL_DEEP || 25))) {
+    try {
+      const f = await hlPost({ type: 'fundingHistory', coin: r.sym, startTime: now - 7 * 86_400_000 });
+      const k = await hlPost({ type: 'candleSnapshot', req: { coin: r.sym, interval: '1d', startTime: now - 8 * 86_400_000, endTime: now } });
+      const rates = (f || []).map(x => Number(x.fundingRate)).filter(Number.isFinite);
+      const start = Math.floor(now / 86_400_000) - 7; // ouverture d'il y a 7 jours = clôture de la veille
+      const old = (k || []).find(c => Math.floor(c.t / 86_400_000) === start);
+      extras[r.sym] = {
+        fund7: rates.length >= 24 ? (rates.reduce((s, x) => s + x, 0) / rates.length) * 8 * 100 : null,
+        chg7: old && Number(old.o) > 0 ? (r.price / Number(old.o) - 1) * 100 : null,
+      };
+    } catch (e) { console.log(`Hyperliquid ${r.sym} : ${e.message}`); }
+    if (process.env.DINEXO_FAST !== '1') await sleep(1200);
+  }
+  const rows = marketRows(meta, ctxs, { predicted, atCap, extras });
+  const today = Math.floor(now / 86_400_000);
+  const r = (v, d) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
+  const history = { ...(previous?.hyperliquid?.marches?.history || {}) };
+  for (const x of rows) history[x.sym] = addSnapshot(history[x.sym], today, [Math.round(x.oi), r(x.fund, 5)]);
+  const totalOi = ctxs.reduce((s, c) => s + Number(c.openInterest) * Number(c.markPx) || s, 0);
+  const totalVol = ctxs.reduce((s, c) => s + Number(c.dayNtlVlm) || s, 0);
+  return {
+    totalOi: Math.round(totalOi), totalVol: Math.round(totalVol), count: meta.universe.filter(u => !u.isDelisted).length,
+    rows: rows.map(x => ({ ...x, price: Number(x.price.toPrecision(6)), chg24: r(x.chg24, 2), chg7: r(x.chg7, 2), vol: Math.round(x.vol), oi: Math.round(x.oi), fund: r(x.fund, 5), fund7: r(x.fund7, 5), bin: r(x.bin, 5), byb: r(x.byb, 5), prem: r(x.prem, 3) })),
+    history,
+  };
 }
 
 async function main() {
@@ -195,7 +254,9 @@ async function main() {
   const tkEth = take('acheteurs / vendeurs ETH (OKX)', await attempt('Acheteurs ETH', () => taker('ETH')));
   const bgBtc = take('bougies BTC (Bitstamp)', await attempt('Bougies BTC', () => bougies('btcusd', Date.UTC(2012, 0, 1) / 86_400_000)));
   const bgEth = take('bougies ETH (Bitstamp)', await attempt('Bougies ETH', () => bougies('ethusd', Date.UTC(2017, 7, 1) / 86_400_000)));
-  const liq = take('liquidations (Hyperliquid)', await attempt('Liquidations', () => liquidations(previous)));
+  const hl = take('liquidations et gros comptes (Hyperliquid)', await attempt('Liquidations', () => liquidations(previous)));
+  const liq = hl?.liq ?? null;
+  const hlm = take('marchés (Hyperliquid)', await attempt('Marchés Hyperliquid', () => hlMarkets(previous)));
   const eur = take('euro (BCE via frankfurter.app)', await attempt('Euro', () => fetchJson('https://api.frankfurter.app/latest?from=EUR&to=USD', { retries: 2 })));
 
   const old = previous?.etf || {};
@@ -215,6 +276,7 @@ async function main() {
     taker: { btc: keep(previous?.taker?.btc, tkBtc), eth: keep(previous?.taker?.eth, tkEth) },
     eur: eur?.rates?.USD ? { usd: eur.rates.USD, date: eur.date } : previous?.eur ?? null,
     liquidations: liq ?? previous?.liquidations ?? null,
+    hyperliquid: { gros: hl?.gros ?? previous?.hyperliquid?.gros ?? null, marches: hlm ?? previous?.hyperliquid?.marches ?? null },
     bougie: { btc: bgBtc ?? previous?.bougie?.btc ?? null, eth: bgEth ?? previous?.bougie?.eth ?? null },
   };
   await mkdir(OUT, { recursive: true });
@@ -236,6 +298,13 @@ async function main() {
       if (x) console.log(`Liquidations ${k} : prix ${x.price}, vu ${Math.round(x.seen / 1e6)} M$ sur ${Math.round(x.oi / 1e6)} M$ ouverts, ${x.accounts} comptes, sans prix de liquidation ${Math.round(x.noLiq / 1e6)} M$, au-delà de 25 % ${Math.round(x.far / 1e6)} M$, ±10 % : longs ${Math.round(x.near[2][1] / 1e6)} M$ / shorts ${Math.round(x.near[2][2] / 1e6)} M$, ±5 % : longs ${Math.round(x.near[1][1] / 1e6)} M$ / shorts ${Math.round(x.near[1][2] / 1e6)} M$, zones longs ${JSON.stringify(x.topLong)}, shorts ${JSON.stringify(x.topShort)}`);
     }
   }
+  const G = out.hyperliquid.gros;
+  if (G) {
+    console.log(`Gros comptes : ${JSON.stringify(G.counts)}, ${Object.keys(G.coins).length} cryptos`);
+    for (const c of Object.keys(G.coins).slice(0, 8)) console.log(`  ${c} : ${JSON.stringify(G.history[c].at(-1))} oi ${G.coins[c].oi}`);
+  }
+  const M = out.hyperliquid.marches;
+  if (M) for (const x of M.rows.slice(0, 8)) console.log(`Marché HL ${x.sym} : ${JSON.stringify(x)}`);
   for (const a of ['btc', 'eth']) {
     const b = out.bougie[a];
     for (const k of ['m', 'w']) if (b?.[k]) console.log(`Bougie ${a} ${k} : jour ${b[k].k}/${b[k].len}, ${b[k].periods} périodes, plus haut dépassé ${b[k].similar.high?.toFixed(0)} %, plus bas ${b[k].similar.low?.toFixed(0)} %, vert ${b[k].similar.green?.toFixed(0)} %`);
@@ -256,6 +325,7 @@ async function main() {
       eur: out.eur,
       bougie: out.bougie,
       liquidations: out.liquidations,
+      hyperliquid: out.hyperliquid,
     };
     // Courbes de l'onglet Marché (prix, peur et avidité, open interest, funding), si elles sont déjà prêtes à ce passage.
     const marche = await readFile(join(OUT, 'marche.json'), 'utf8').then(JSON.parse).catch(() => null);
