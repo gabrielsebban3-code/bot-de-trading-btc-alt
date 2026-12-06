@@ -879,7 +879,7 @@ function hlGrosTool() {
   const n = h.length;
   const list = Object.keys(G.coins);
   return [
-    hero(`Les plus gros comptes sur ${coin}`, `${share0(s.rich)} à l'achat`, `les 300 plus riches ${side(s.rich)} · ${share0(100 - s.rich)} de leur argent parie sur la baisse · ${mUsd(total('rich'))} en jeu`),
+    hero(`Les 300 comptes les plus riches, sur ${coin}`, `${share0(s.rich)} à l'achat`, `ils ${side(s.rich)} · ${share0(100 - s.rich)} de leur argent parie sur la baisse · ${mUsd(total('rich'))} en jeu`),
     rows(HL_GROUPS.map(([k, label]) => [label, `${share0(s[k])} à l'achat · ${fmt(c[k][2])} comptes acheteurs, ${fmt(c[k][3])} vendeurs · ${mUsd(total(k))}`])),
     note(gap),
     n >= 2
@@ -887,7 +887,7 @@ function hlGrosTool() {
         { title: `Part de l'argent à l'achat sur ${coin}, en %`, y: y => `${fmt(y, 0)} %`, x: day, dates: true, ref: 50 })
       : note("La courbe jour par jour apparaîtra dès demain : on garde une photo par jour.", 'muted'),
     `<div class="t-sub">Toutes les cryptos suivies</div>`,
-    `<div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Crypto</th><th>Plus riches</th><th>Plus gagnants</th><th>Plus actifs</th></tr></thead><tbody>${
+    `<div class="wrap flat"><table class="static t-after t-hl"><thead><tr><th class="l">Crypto</th><th>Plus riches</th><th>Plus gagnants</th><th>Plus actifs</th></tr></thead><tbody>${
       list.map(k => { const x = G.coins[k]; return `<tr${k === coin ? ' class="on"' : ''}><td class="l">${esc(k)}<small>${mUsd(x.all[0] + x.all[1])} lus</small></td><td class="num">${shareCell(x.rich)}</td><td class="num">${shareCell(x.win)}</td><td class="num">${shareCell(x.active)}</td></tr>`; }).join('')}</tbody></table></div>`,
     note("Pourcentage de l'argent placé à l'achat. En vert : 60 % ou plus (penchent vers la hausse). En rouge : 40 % ou moins (penchent vers la baisse)."),
     `<h3 class="t-h3">Est-ce que ça aide à prévoir le prix ?</h3>
