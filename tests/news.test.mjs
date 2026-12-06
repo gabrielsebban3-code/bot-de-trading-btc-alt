@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
   NEWS, amountUsd, buildFeed, classify, priceReaction, reactionAsset, reclassify, cluster, headline, matchProject, parseFeed, parseTelegram, parseWhale, similar,
-  splitSource, tidy, whaleNews,
+  splitSource, tidy, whaleNews, facts, sameStory, priceClaims, checkClaims, groupWhaleBursts, BLOCKED_SOURCES,
 } from '../scripts/lib/news.mjs';
 
 const HOUR = 3600_000;
@@ -286,7 +286,13 @@ test('baleines : dépôts, retraits, création de stablecoins, seuil de 10 M$', 
   assert.match(internal.why, /interne/);
   const outflow = whaleNews(parseWhale('🚨 1,487 $BTC (124,581,057 USD) transferred from #Kraken to unknown wallet Details'));
   assert.deepEqual([outflow.importance, outflow.impacts], ['medium', [['BTC', 1]]], 'retrait d\'un exchange');
-  assert.equal(whaleNews(parseWhale('1,200,000,000 $USDT (1,200,140,000 USD) transferred from unknown wallet to unknown wallet')).importance, 'medium');
+  // Sans sens clair : il en passe tous les jours au-dessus de 1 Md$, moyen seulement au-delà de 5 Md$.
+  assert.equal(whaleNews(parseWhale('1,200,000,000 $USDT (1,200,140,000 USD) transferred from unknown wallet to unknown wallet')).importance, 'low');
+  assert.equal(whaleNews(parseWhale('6,000,000,000 $USDT (6,000,140,000 USD) transferred from unknown wallet to unknown wallet')).importance, 'medium');
+  // Coinbase Institutional garde les bitcoins des ETF : un transfert de garde, pas un dépôt pour vendre.
+  const custody = whaleNews(parseWhale('🚨 7,140 $BTC (316,798,567 USD) transferred from unknown wallet to Coinbase Institutional Details'));
+  assert.deepEqual([custody.importance, custody.impacts], ['low', []]);
+  assert.match(custody.why, /garde/);
 });
 
 const item = (id, titleEn, extra = {}) => ({ id, titleEn, title: null, time: NOW - HOUR, source: 'Reuters', link: `https://x/${id}`, rank: 2, kind: 'feed', importance: 'medium', theme: 'cb', impacts: [], why: '…', rule: 'taux', ...extra });
@@ -378,7 +384,7 @@ test('guerre en cours : une frappe d\'un seul petit média reste faible, un bila
   const strike = (id, hoursAgo, titleEn, extra = {}) => ({ ...item(id, titleEn, { time: NOW - hoursAgo * HOUR, ...extra }), ...classify(titleEn) });
   const feed = buildFeed([], [
     strike('a', 10, 'Israel strikes Iran nuclear sites', { rank: 2, source: 'Reuters' }),
-    strike('b', 6, 'US strikes Iranian missile bases', { rank: 1, source: 'Energies Media' }),
+    strike('b', 6, 'US strikes Iranian missile bases', { rank: 1, source: 'Some Blog' }),
   ], NOW);
   const b = feed.find(i => i.id === 'b');
   assert.deepEqual([b.importance, b.impacts], ['low', []], 'un blog seul ne remonte pas en moyenne');
@@ -435,4 +441,111 @@ test('build-news écrit news.json à partir des réponses fictives', async () =>
     assert.ok(i.id && i.time && i.titleEn && i.why !== undefined && Array.isArray(i.impacts) && ['critical', 'medium', 'low'].includes(i.importance));
     assert.ok(Object.keys(out.themes).includes(i.theme));
   }
+});
+
+// ---------- Décembre 2026 : qualité des infos (vrais titres du fil du 6 décembre) ----------
+
+test('même chiffre, mots différents : une seule news (ETF −715,6 M$ repris pendant 3 jours)', () => {
+  const titles = [
+    ['a', 64, 'U.S. Spot Bitcoin ETFs Record $716 Million Outflow on Dec. 3', 'www.tokenpost.com'],
+    ['b', 62, 'US Spot Bitcoin ETFs See $715.61 Million Outflow, Biggest in Six Months', 'bloomingbit'],
+    ['c', 61, 'US Bitcoin ETFs Shed $715.6 Million, Most Since May', 'The Defiant'],
+    ['d', 56, "Bitcoin ETFs shed $716 million as volume spikes amid 'largest capitulation day ever'", 'The Block'],
+    ['e', 2, 'U.S. Bitcoin ETFs Lose $715.6 Million as Outflows Reach 12 Days', 'www.tokenpost.com'],
+    ['f', 53, 'Bitcoin ETF Outflows Top $700 Million As Crypto Prices Plunge', 'Yahoo Finance'],
+  ].map(([id, h, t, source]) => ({ ...item(id, t, { time: NOW - h * HOUR, source }), ...classify(t, { crypto: true }) }));
+  const feed = buildFeed([], titles, NOW);
+  const same = feed.find(i => i.ids.includes('a'));
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e'].every(id => same.ids.includes(id)), true, 'les 5 reprises du même chiffre');
+  assert.equal(same.time, NOW - 64 * HOUR, 'la reprise du 6 décembre ne remonte pas en tête du fil');
+  assert.ok(!same.ids.includes('f'), '700 M$ est un autre chiffre');
+  assert.deepEqual(facts('ETFs See $715.61 Million Outflow'), [715.61e6]);
+  assert.deepEqual(facts('US loses 6,000 jobs; unemployment falls to 4%'), [6000, '4%']);
+  // Montants ronds : trop courants pour prouver que deux titres parlent de la même chose.
+  const x = { theme: 'etf', titleEn: 'Bitcoin ETFs attract $1 billion' }, y = { theme: 'etf', titleEn: 'Ether ETF hits $1 billion in assets' };
+  assert.equal(sameStory(x, y), false);
+});
+
+test('emploi américain : chiffre de l\'emploi, pas « décision de taux surprise », et une seule news sur 48 h', () => {
+  const t = [
+    'US Non-Farm Payrolls unexpectedly drop by 6,000 in November, adding uncertainty to the Fed\'s rate-hike pace',
+    'Jobs report November impact on Fed Interest Rate hike: What does unexpected payrolls slash mean for US Fed',
+    'U.S. Payrolls Fall By 6,000 In November, Weakening The Case For Rapid Fed Hikes',
+  ];
+  const c = classify(t[0]);
+  assert.equal(c.rule, 'inflation');
+  assert.equal(c.importance, 'medium');
+  assert.doesNotMatch(c.why, /Décision de taux/);
+  assert.match(c.why, /moins de raisons de garder des taux élevés/);
+  assert.notEqual(classify(t[1]).rule, 'taux-surprise');
+  assert.equal(classify(t[2]).rule, 'inflation');
+  const feed = buildFeed([], [
+    { ...item('n1', t[0], { time: NOW - 40 * HOUR, source: 'Moomoo' }), ...classify(t[0]) },
+    { ...item('n2', t[2], { time: NOW - 20 * HOUR, source: 'Seeking Alpha' }), ...classify(t[2]) },
+  ], NOW);
+  assert.equal(feed.filter(i => i.theme === 'cb').length, 1);
+});
+
+test('explications et hors-sujet corrigés', () => {
+  const low = t => (classify(t)?.importance ?? 'low');
+  assert.equal(low('Over 600,000 Russian troops killed in Ukraine since Moscow invaded, UK spy agency chief says'), 'low', 'bilan cumulé');
+  assert.equal(low('Experity Wealth Details P.A.T.H. Retirement Planning After U.S. Consumer Prices Rise 22% in Five Years'), 'low');
+  assert.equal(low('Inside the Iranian school turned into a memorial after deadly missile strike'), 'low');
+  assert.equal(low('Is NATO ready for a Russian attack on Estonia? Military exercises on the border'), 'low');
+  assert.equal(low('Fire kills five at Russia\'s main nuclear weapons research centre'), 'low');
+  assert.equal(low('Iranian Oil Is Trickling Through the U.S. Blockade of Hormuz'), 'low');
+  assert.equal(low('Market outlook: Global equities rebound stalls, US payrolls disappoint and Australian growth slows'), 'low');
+  assert.equal(low('Bitcoin’s quantum threat could expose a hidden weakness in BlackRock’s $38 billion ETF'), 'low');
+  assert.equal(low('U.S. Bitcoin ETF unrealized losses reach $35 billion excluding GBTC'), 'low');
+  assert.equal(low('Switzerland’s First Spot Bitcoin ETF Rings SIX Bell After Trading Debut'), 'low');
+  assert.equal(low('StanChart slashes bitcoin price targets, Metaplanet could sell $320 million of its BTC, and more'), 'low');
+  assert.equal(low('Qatar’s PM says partnership with US can’t justify Iranian attacks'), 'low');
+  // Toujours importants.
+  assert.equal(classify('Yemen\'s Houthis claim attack on Al Faisaliah Tower in Riyadh').importance !== 'low', true);
+  assert.equal(classify('U.S. Spot Bitcoin ETFs Record $716 Million Outflow on Dec. 3', { crypto: true }).importance, 'medium');
+  assert.equal(classify('US inflation slows less than expected, lifting rate hike odds').importance, 'medium');
+});
+
+test('rafale de baleines : une seule ligne, en faible importance', () => {
+  const w = (id, h, text) => ({ ...whaleNews(parseWhale(text)), id, ids: [id], time: NOW - h * HOUR, titleEn: text, kind: 'whale', source: 'Whale Alert', count: 1, rank: 1 });
+  const burst = [
+    w('w1', 6, '37,926 $BTC (1,745,082,495 USD) transferred from #Binance to unknown wallet'),
+    w('w2', 5, '43,999 $BTC (2,024,966,360 USD) transferred from #Binance to unknown new wallet'),
+    w('w3', 5, '47,581 $BTC (2,189,812,055 USD) transferred from #Binance to unknown new wallet'),
+    w('w4', 3, '43,999 $BTC (2,052,230,076 USD) transferred from #Binance to unknown new wallet'),
+    w('k1', 4, '5,889 $BTC (299,846,464 USD) transferred from unknown wallet to #Kraken'),
+  ];
+  assert.equal(burst[0].importance, 'medium');
+  const feed = buildFeed([], burst, NOW);
+  const g = feed.find(i => i.burst);
+  assert.equal(g.burst.n, 4);
+  assert.deepEqual([g.importance, g.impacts], ['low', []]);
+  assert.match(g.title, /^4 gros transferts de BTC de Binance vers des portefeuilles inconnus en 3 h \(8,0 Md\$ en tout\)$/);
+  assert.equal(feed.find(i => i.id === 'k1').importance, 'medium', 'un dépôt isolé sur Kraken reste');
+  // Un nouveau transfert arrive : il rejoint la rafale déjà en ligne.
+  const next = buildFeed(feed, [w('w5', 1, '39,999 $BTC (1,837,355,782 USD) transferred from #Binance to unknown new wallet')], NOW);
+  assert.equal(next.filter(i => i.burst).length, 1);
+  assert.equal(next.find(i => i.burst).burst.n, 5);
+});
+
+test('prix cité contre vrai prix : vieille info signalée, sites qui recyclent écartés', () => {
+  assert.deepEqual(priceClaims('S&P 500 Energy Index Hits Record as Brent Crude Tops $117 a Barrel'), [{ asset: 'Pétrole', value: 117, dir: 'above' }]);
+  assert.deepEqual(priceClaims('Bitcoin could hit $150K by 2027'), []);
+  assert.deepEqual(priceClaims('Bitcoin ETFs lose $1.8B'), []);
+  const bars = { Pétrole: [{ t: NOW - 10 * HOUR, o: 92, c: 92 }], BTC: [{ t: NOW - 10 * HOUR, o: 50500, c: 50400 }] };
+  const items = [
+    { ...item('o', 'Oil rally: Brent crude tops $117 a barrel as tankers burn', { time: NOW - 2 * HOUR, theme: 'energy', importance: 'medium' }) },
+    { ...item('b', 'Bitcoin fell toward $50,000 amid ETF outflows', { time: NOW - 2 * HOUR, theme: 'etf', importance: 'medium' }) },
+  ];
+  checkClaims(items, bars);
+  assert.deepEqual(items[0].doubt, { asset: 'Pétrole', claimed: 117, actual: 92 });
+  assert.equal(items[0].importance, 'low');
+  assert.match(items[0].why, /^Chiffre douteux : le titre parle de 117 \$, mais le Brent valait 92 \$/);
+  assert.equal(items[1].doubt, undefined, 'BTC vers 50 000 $ quand il vaut 50 400 $ : cohérent');
+  // Le marquage reste d'une mise à jour à l'autre.
+  const again = buildFeed(items, [], NOW);
+  assert.equal(again.find(i => i.id === 'o').importance, 'low');
+  assert.ok(BLOCKED_SOURCES.test('Energies Media'));
+  const feed = buildFeed([], [{ ...item('e', 'Brent above $117 as war escalates', { source: 'Energies Media' }) }], NOW);
+  assert.equal(feed.length, 0);
 });

@@ -55,7 +55,7 @@ function itemHtml(i) {
   return `<article class="item" id="n-${esc(i.id)}">${dot(i)}
     <h3>${head}${i.lang !== 'fr' ? ' <span class="tag" title="Pas encore traduit">EN</span>' : ''}</h3>
     ${i.why ? `<p>${esc(i.why)}</p>` : ''}
-    <div class="meta"><time class="num" datetime="${new Date(i.time).toISOString()}">${hour(i.time)}</time><span class="tag">${esc(data.themes[i.theme] || i.theme)}</span>${impacts(i)}${reaction(i)}${project(i)}${sources(i)}</div>
+    <div class="meta"><time class="num" datetime="${new Date(i.time).toISOString()}">${hour(i.time)}</time><span class="tag">${esc(data.themes[i.theme] || i.theme)}</span>${i.doubt ? '<span class="tag down" title="Le prix cité dans le titre ne correspond pas au prix du moment">Chiffre douteux</span>' : ''}${impacts(i)}${reaction(i)}${project(i)}${sources(i)}</div>
   </article>`;
 }
 

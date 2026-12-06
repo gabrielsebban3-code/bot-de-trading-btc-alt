@@ -144,17 +144,61 @@ export function sortTop(list, key, trends = new Map(), reverse = false) {
 // Saison des altcoins : part des n plus grosses cryptos (hors BTC, stablecoins et versions wrapped) qui font mieux
 // que BTC sur 30 jours. 75 % ou plus : saison des altcoins ; 25 % ou moins : saison du Bitcoin.
 // Liste au format du tableau (symbol en majuscules, change30d en fraction : 0,05 = +5 %).
-export function altSeason(list, n = 50) {
+export function altSeason(list, n = 50, long = null) {
   const btc = list.find(c => c.symbol === 'BTC');
-  if (btc?.change30d == null) return null;
-  const alts = realCoins(list).filter(c => c.symbol !== 'BTC').slice(0, n).filter(c => c.change30d != null);
+  // 90 jours (comme l'indice de référence) quand les clôtures d'OKX le permettent, sinon les 30 jours de CoinGecko.
+  const use90 = long?.has('BTC') && realCoins(list).filter(c => c.symbol !== 'BTC').slice(0, n).filter(c => long.has(c.symbol)).length >= 30;
+  const change = c => (use90 ? long.get(c.symbol) ?? null : c.change30d);
+  const btcChange = btc ? change(btc) : null;
+  if (btcChange == null) return null;
+  const alts = realCoins(list).filter(c => c.symbol !== 'BTC').slice(0, n).filter(c => change(c) != null);
   if (alts.length < 10) return null;
-  const vs = alts.map(c => ({ id: c.id, symbol: c.symbol, name: c.name, vsBtc: (1 + c.change30d) / (1 + btc.change30d) - 1 }));
+  const vs = alts.map(c => ({ id: c.id, symbol: c.symbol, name: c.name, change: change(c), vsBtc: (1 + change(c)) / (1 + btcChange) - 1 }));
   const beat = vs.filter(c => c.vsBtc > 0).length;
   const value = Math.round((100 * beat) / vs.length);
-  const [dir, label] = value >= 75 ? [1, 'Saison des altcoins'] : value <= 25 ? [-1, 'Saison du Bitcoin'] : [0, 'Pas de saison nette'];
+  // Une « saison » veut dire que le gagnant monte vraiment. Quand tout baisse, les altcoins qui « battent » BTC ont
+  // seulement moins baissé : on le dit tel quel.
+  const altMedian = median(vs.map(c => c.change));
+  const [dir, label] = value >= 75 ? (altMedian > 0 ? [1, 'Saison des altcoins'] : [0, 'Les altcoins baissent moins que BTC'])
+    : value <= 25 ? (btcChange > 0 ? [-1, 'Saison du Bitcoin'] : [0, 'BTC baisse moins que les altcoins'])
+      : [0, 'Pas de saison nette'];
   const ranked = [...vs].sort((a, b) => b.vsBtc - a.vsBtc);
-  return { value, beat, total: vs.length, btc30d: btc.change30d, dir, label, best: ranked.slice(0, 5), worst: ranked.slice(-5).reverse() };
+  const slim = c => ({ id: c.id, symbol: c.symbol, name: c.name, vsBtc: c.vsBtc });
+  return {
+    value, beat, total: vs.length, days: use90 ? 90 : 30, btcChange, altMedian, dir, label,
+    best: ranked.slice(0, 5).map(slim), worst: ranked.slice(-5).reverse().map(slim),
+  };
+}
+
+const median = xs => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+// Texte sous la jauge : ce que le chiffre veut dire, sans parler de « saison » quand tout baisse.
+export function seasonText(s, pct) {
+  const days = s.days ?? 30;
+  const btc = s.btcChange ?? s.btc30d;
+  const base = `${s.beat} des ${s.total} plus grosses cryptos font mieux que BTC sur ${days} jours (BTC\u00a0${pct(btc)}`;
+  if (s.altMedian == null) return `${base}). Saison des altcoins à partir de 75, saison du Bitcoin à 25 ou moins.`;
+  const med = `, altcoin médiane\u00a0${pct(s.altMedian)})`;
+  if (s.value >= 75 && s.altMedian <= 0) return `${base}${med}. Elles ont surtout moins baissé que BTC : ce n'est pas une vraie saison des altcoins, qui demande des altcoins en hausse.`;
+  if (s.value <= 25 && btc <= 0) return `${base}${med}. BTC a surtout moins baissé que les autres : ce n'est pas une vraie saison du Bitcoin.`;
+  return `${base}${med}. Saison des altcoins à partir de 75 avec des altcoins en hausse, saison du Bitcoin à 25 ou moins avec BTC en hausse.`;
+}
+
+// Variation de la capitalisation totale sur 24 h, recalculée à partir des plus grosses cryptos (le chiffre global de
+// CoinGecko est parfois faux : −1 % un jour où BTC fait +6 % et ETH +9 %). null si trop peu de données.
+export function capChange24h(list) {
+  let now = 0, before = 0, total = 0;
+  for (const c of list || []) {
+    if (!(c.mcap > 0)) continue;
+    total += c.mcap;
+    if (c.change24h == null || !(c.change24h > -1)) continue;
+    now += c.mcap;
+    before += c.mcap / (1 + c.change24h);
+  }
+  return before > 0 && now >= 0.9 * total ? now / before - 1 : null;
 }
 
 // Secteurs suivis : identifiant de la catégorie CoinGecko et nom affiché. Pas les actifs réels (RWA) : leur capitalisation
