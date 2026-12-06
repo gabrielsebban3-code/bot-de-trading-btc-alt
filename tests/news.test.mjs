@@ -500,6 +500,11 @@ test('explications et hors-sujet corrigés', () => {
   assert.equal(low('Switzerland’s First Spot Bitcoin ETF Rings SIX Bell After Trading Debut'), 'low');
   assert.equal(low('StanChart slashes bitcoin price targets, Metaplanet could sell $320 million of its BTC, and more'), 'low');
   assert.equal(low('Qatar’s PM says partnership with US can’t justify Iranian attacks'), 'low');
+  assert.equal(low('US intelligence says Iran may lose oil revenues as inflation hits 100%'), 'low', 'inflation iranienne');
+  assert.equal(low("Trump Pressures Federal Reserve Again: Blasts Interest Rates as 'Too High,' Demands Sharp Cuts"), 'low', 'pression, pas décision');
+  const mixed = classify('U.S. unexpectedly lost 6,000 jobs in November even as unemployment rate dropped to 4%');
+  assert.deepEqual([mixed.importance, mixed.impacts], ['medium', []], 'signaux contraires : pas de flèche');
+  assert.match(mixed.why, /contradictoires/);
   // Toujours importants.
   assert.equal(classify('Yemen\'s Houthis claim attack on Al Faisaliah Tower in Riyadh').importance !== 'low', true);
   assert.equal(classify('U.S. Spot Bitcoin ETFs Record $716 Million Outflow on Dec. 3', { crypto: true }).importance, 'medium');

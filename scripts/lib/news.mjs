@@ -201,7 +201,14 @@ const INFLATION = /\b(cpi|inflation|pce|consumer prices|producer prices|ppi|nonf
 const INDICATOR = '(cpi|inflation|pce|consumer prices|producer prices|ppi|payrolls|nfp|jobs report|job growth|job gains|unemployment(?: rate| claims)?|jobless (?:claims|rate)|wage growth)';
 const MOVE = '(rises?|rose|falls?|fell|climbs?|climbed|jumps?|jumped|slows?|slowed|cools?|cooled|eases?|eased|accelerat\\w*|heats? up|hotter|cooler|beats?|beat|misses?|missed|surges?|surged|drops?|dropped|dips?|dipped|slips?|slipped|sinks?|sank|declines?|declined|ticks? (?:up|down)|edges? (?:up|down|higher|lower)|steady|unchanged|tops?|topped|exceeds?|exceeded|comes? in|came in|hits?|reaches?|reached|soars?|soared|tumbles?|tumbled|plunges?|plunged|spikes?|spiked|increases?|increased|grows?|grew|rebounds?|rebounded)';
 const RELEASE = new RegExp(`\\b${INDICATOR}\\b(?:\\W+[\\w.%,-]+){0,4}?\\W+${MOVE}\\b`, 'i');
-const JOBS_ADDED = /\b(economy|employers|payrolls)\s+(adds?|added|creates?|created|sheds?|shed|loses?|lost)\s+[\d,.]+\s*(k|thousand|million)?\s+jobs\b/i;
+const JOBS_ADDED = /\b(economy|employers|payrolls|u\.s\.|us|america)\s+(?:unexpectedly\s+)?(adds?|added|creates?|created|sheds?|shed|loses?|lost)\s+[\d,.]+\s*(k|thousand|million)?\s+jobs\b/i;
+// Emplois perdus et chômage en baisse le même mois (ou l'inverse) : signaux contraires, pas de flèche.
+const JOBS_DOWN = /\b(sheds?|shed|loses?|lost|cuts?)\s+[\d,.]+\s*(k|thousand)?\s*jobs\b|\b(payrolls?|employment|jobs)\s+(?:unexpectedly\s+)?(fall|fell|falls|drop\w*|contract\w*|shrink\w*|shrank|declin\w*|slash\w*)|\bloses? jobs\b/i;
+const JOBS_UP = /\b(adds?|added|creates?|created)\s+[\d,.]+\s*(k|thousand)?\s*jobs\b|\b(payrolls?|employment|jobs)\s+(?:unexpectedly\s+)?(rise|rose|rises|jump\w*|surg\w*|beat\w*)/i;
+const UNEMP_DOWN = /\bunemployment(?: rate)?\s+(falls?|fell|drops?|dropped|dips?|dipped|declin\w*|eases?|eased|tumbles?)|\bunemployment (rate )?(diminue|baisse)/i;
+const UNEMP_UP = /\bunemployment(?: rate)?\s+(rises?|rose|climbs?|climbed|jumps?|jumped|ticks? up|increases?|increased)/i;
+// Inflation d'un pays en crise (« Iran… as inflation hits 100% ») : pas le chiffre américain, même si « US » est cité.
+const NON_US_DATA = /\b(iran\w*|venezuel\w*|zimbabwe\w*|leban\w*|argentin\w*|turk(ey|ish)|nigeria\w*|egypt\w*|pakistan\w*|russia\w*)\b|\b(inflation|cpi)\b[^.]{0,20}\b([2-9]\d|\d{3,})(\.\d+)?\s?%/i;
 // Sens du chiffre : la comparaison avec les attentes si le titre la donne, sinon le verbe qui suit l'indicateur
 // (« rises » seul ne compte pas pour les prix : une hausse mensuelle est la norme).
 const HOT_WORDS = /\b(hotter|stronger|higher than expected|above (expectations|forecasts?|estimates?)|beats?|beat)\b/i;
@@ -411,7 +418,8 @@ const RULES = [
     const official = Boolean(ctx.prefix) && /\bdecisions?\b/i.test(t) && !/\bin addition to\b/i.test(t); // communiqué « Monetary policy decisions » de la BCE
     if (!(CBANK.test(t) && (RATEWORD.test(t) || DECISION.test(t) || official)) && !FED.test(t)) return null;
     if (dataRelease(t)) return null; // « Payrolls fall by 6,000… case for Fed hikes » : c'est le chiffre de l'emploi
-    const decided = (DECISION.test(t) || official) && !UNCERTAIN.test(t) && !PREVIEW.test(t);
+    // « Trump… Demands Sharp Cuts » : une pression sur la Fed, pas sa décision.
+    const decided = (DECISION.test(t) || official) && !UNCERTAIN.test(t) && !PREVIEW.test(t) && !REQUEST.test(t) && !/\b(demands?|demanding|pressur\w*|blasts?|slams?|trump)\b/i.test(t);
     const act = decided ? rateAction(t) : null;
     // Seule la Fed fait vraiment bouger les cryptos ; les autres banques centrales sont affichées sans flèche.
     const fed = FED.test(t);
@@ -428,7 +436,7 @@ const RULES = [
   ['inflation', t => {
     const rel = dataRelease(t);
     if (!rel && !INFLATION.test(t)) return null;
-    const us = (!FOREIGN.test(t) || USA.test(t)) && !US_LOCAL.test(t);
+    const us = (!FOREIGN.test(t) || USA.test(t)) && !US_LOCAL.test(t) && !NON_US_DATA.test(t);
     // « Consumer Prices Rise 22% in Five Years » dans un article de conseil retraite : un bilan, pas le chiffre du mois.
     const longRecap = /\b(in|over) (the )?(past |last )?(\d+|two|three|four|five|six|ten) years?\b|\bretirement\b|\bplanning\b/i.test(t);
     const release = Boolean(rel) && us && !PREVIEW.test(t) && !longRecap;
@@ -438,7 +446,8 @@ const RULES = [
     const dir = UP_ANY.test(verb) ? 1 : DOWN.test(verb) ? -1 : 0;
     const vs = t.match(VS_EXPECTED)?.[1].toLowerCase();
     // > 0 : économie ou inflation plus forte, la Fed baissera ses taux moins vite. Chômage en hausse : l'inverse.
-    const heat = labor ? -dir
+    const mixed = (JOBS_DOWN.test(t) && UNEMP_DOWN.test(t)) || (JOBS_UP.test(t) && UNEMP_UP.test(t));
+    const heat = mixed ? 0 : labor ? -dir
       : HOT_WORDS.test(t) !== COOL_WORDS.test(t) ? (HOT_WORDS.test(t) ? 1 : -1)
         : vs && dir ? (vs === 'more' ? dir : -dir)
           : UP_STRONG.test(verb) ? 1 : DOWN.test(verb) ? -1 : 0;
@@ -448,7 +457,8 @@ const RULES = [
       key: release ? dataKey(rel.what, t) : null,
       why: bearish ? `${jobs ? 'Emploi américain solide' : 'Inflation américaine en hausse'} : la Fed a plus de raisons de garder des taux élevés, ce qui pèse souvent sur les cryptos.`
         : bullish ? `${jobs ? 'Emploi américain qui ralentit' : 'Inflation américaine en baisse'} : la Fed a moins de raisons de garder des taux élevés, ce qui aide souvent les cryptos.`
-          : 'Inflation et emploi décident en grande partie des prochaines décisions de taux de la Fed.',
+          : mixed && release ? 'Chiffres de l\'emploi contradictoires (des emplois perdus mais un chômage en baisse, ou l\'inverse) : effet incertain sur les décisions de la Fed.'
+            : 'Inflation et emploi décident en grande partie des prochaines décisions de taux de la Fed.',
     };
   }],
   ['droits-de-douane', t => {
