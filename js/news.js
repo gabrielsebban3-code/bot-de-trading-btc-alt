@@ -182,6 +182,7 @@ function watchNews() {
         renderAll();
         state.shown = shown;
         renderList();
+        window.dispatchEvent(new CustomEvent('dinexo-news', { detail: next.generatedAt })); // bandeau de retard
       }
     } catch { /* réseau coupé : on réessaiera */ }
     busy = false;
