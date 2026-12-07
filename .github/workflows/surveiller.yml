@@ -1,0 +1,80 @@
+# Surveille le site en ligne : si les setups, le marché ou l'actu n'ont pas été mis à jour depuis plus de 2 h
+# (ou si un de ces fichiers a disparu du site), un message part sur Discord. Un seul par panne, puis un
+# message quand c'est reparti. Tourne à part de « Données et site », pour marcher même quand celui-ci est bloqué
+# (vu le 2026-10-05 et le 2026-11-26 : déploiements « réussis » mais site figé pendant des heures).
+# Sur une autre branche (push) : lecture du site et message affiché dans le journal, rien n'est envoyé.
+name: Surveiller le site
+
+on:
+  schedule:
+    - cron: '4-59/10 * * * *'
+  push:
+    paths:
+      - '.github/workflows/surveiller.yml'
+      - 'scripts/check-fresh.mjs'
+      - 'js/fresh-lib.js'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  pages: read
+  contents: read
+
+concurrency:
+  group: surveiller
+  cancel-in-progress: false
+
+jobs:
+  surveiller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PUBLISH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Ce qui a été retenu au passage précédent (panne en cours, alerte déjà partie).
+      - name: Reprendre l'état
+        if: env.PUBLISH == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: veille
+          key: veille-${{ github.run_id }}
+          restore-keys: veille-
+
+      - name: Vérifier la fraîcheur des données
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          site=$(gh api "repos/${{ github.repository }}/pages" --jq .html_url 2>/dev/null) \
+            || site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          echo "Site : $site"
+          if [ "$PUBLISH" = true ]; then
+            node scripts/check-fresh.mjs --site "$site" --state veille/etat.json
+          else
+            node scripts/check-fresh.mjs --site "$site" --state veille/etat.json --dry-run
+          fi
+
+      - name: Garder l'état
+        if: env.PUBLISH == 'true' && hashFiles('veille/etat.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: veille
+          key: veille-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Une sauvegarde par passage : on efface les anciennes pour ne garder que la dernière.
+      - name: Ranger les anciens états
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/caches?key=veille-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[1:][] | .id' | while read -r id; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true
+          done
