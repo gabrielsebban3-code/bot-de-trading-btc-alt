@@ -156,6 +156,8 @@ const TOOLS = [
     ] },
   { id: 'bougie', cat: 'proba', name: 'Bougie du mois', calc: bougieTool, method: bougieMethod, mode: 'bgKind', fields: () => ['lsAsset'],
     intro: () => `Où en est la bougie ${state.v.bgKind === 'w' ? 'de la semaine' : 'du mois'}, et ce qu'ont fait ensuite ${state.v.bgKind === 'w' ? 'les semaines passées qui en étaient' : 'les mois passés qui en étaient'} au même point : le plus haut sera-t-il dépassé ? Le plus bas cassé ? Jusqu'où le prix va-t-il en général ?` },
+  { id: 'fourchette', cat: 'proba', name: 'Fourchette probable', calc: fourchetteTool, method: fourchetteMethod, fields: () => ['lsAsset'],
+    intro: () => "Jusqu'où le prix peut aller dans 7 jours et dans 30 jours, d'après la façon dont il bouge en ce moment. L'outil dit de combien le prix peut bouger, jamais dans quel sens." },
 ];
 
 const state = { tool: 'dca', v: { ...DEFAULTS }, marche: null, outils: null };
@@ -800,6 +802,70 @@ function bougieMethod() {
     [`Les ${r.similar.n} plus proches`, `On garde les ${r.similar.n} ${W.units} dont les trois écarts ressemblent le plus à ceux d'aujourd'hui, puis on compte ce qui leur est arrivé ensuite : plus haut dépassé, plus bas cassé, bougie verte ou rouge, plus forte hausse et plus forte baisse.`],
     ['La fourchette du graphique', 'Pour chaque jour qui reste, on classe les prix de ces cas (rapportés au prix actuel) du plus bas au plus haut : la courbe du bas laisse 1 cas sur 10 en dessous, celle du haut 1 cas sur 10 au-dessus.'],
     ['Le test', `On refait tout ça pour chaque ${W.unit} depuis 2016 en ne regardant que le passé de ce moment-là, puis on compare les % annoncés avec ce qui est arrivé. C'est le cadre « Est-ce que ça marche ? ».`],
+  ];
+}
+
+// Fourchette probable : préparée chaque heure par le script de données (js/fourchette-lib.js), bougies Bitstamp.
+const pm = n => `±${fmt(n, 1)} %`;
+function fourchetteTool() {
+  const f = state.outils?.fourchette?.[state.v.lsAsset];
+  if (!f?.ranges) return noData();
+  const sym = state.v.lsAsset.toUpperCase();
+  const zs = ZONES.fourchette;
+  const z = zs.find(x => x.id === f.zone);
+  const zn = f.zones[f.zone] || f.zones.all;
+  const A = f.zones.all;
+  const R7 = f.ranges[7], R30 = f.ranges[30];
+  const times = v => `${fmt(Math.round(v / 10), 0)} fois sur 10`;
+  const span = r => `<span class="down">−${fmt(r.down, 1)} %</span> à <span class="up">+${fmt(r.up, 1)} %</span>`;
+  const level = f.rank == null ? '' : f.rank > 80 ? 'élevée' : f.rank < 20 ? 'faible' : 'habituelle';
+  const typical = f.history.map(([d, v]) => [d, v * Math.sqrt(30 / 365)]);
+  const cell = (m, inn) => `${pm(m)}<small>dans la fourchette ${times(inn)}</small>`;
+  const line = (label, s, cls = '') => `<tr class="${cls}"><td class="l">${label}<small>${s.days} jours${s.episodes > 1 ? `, ${s.episodes} périodes` : ''}</small></td><td class="num">${cell(s.move7, s.inside7)}</td><td class="num">${cell(s.move30, s.inside30)}</td></tr>`;
+  const d30 = zn.inside30 - A.inside30;
+  const verdict = Math.abs(d30) < 5
+    ? `Dans cette situation, le prix a fini dans la fourchette à 30 jours ${times(zn.inside30)}, comme d'habitude (${times(A.inside30)}).`
+    : `Dans cette situation, le prix a fini dans la fourchette à 30 jours ${times(zn.inside30)}, contre ${times(A.inside30)} d'habitude : elle est ${d30 < 0 ? 'souvent trop étroite' : 'plutôt large'} en ce moment.`;
+  const dirSame = Math.abs(zn.up30 - A.up30) < 8;
+  const dir = `Le sens ${dirSame ? 'ne change presque pas' : 'change un peu, mais pas assez pour s\'y fier'} : le prix était plus haut 30 jours après ${times(zn.up30)}, contre ${times(A.up30)} tous jours confondus.`;
+  const H = f.hit;
+  return [
+    hero(`${sym} dans 7 jours : la fourchette probable`, `${px(R7.lo)} $ – ${px(R7.hi)} $`, `${span(R7)} autour du prix actuel (${px(f.price)} $). Le prix y a fini ${times(zn.inside7)} dans une situation comme aujourd'hui.`),
+    rows([
+      ['Dans 30 jours', `${px(R30.lo)} $ – ${px(R30.hi)} $ · ${span(R30)}`],
+      ["Agitation du marché", `${level}${f.rank != null ? `, plus forte que ${fmt(f.rank, 0)} % des jours de l'année passée` : ''}`],
+    ]),
+    note("La fourchette dit de combien le prix bouge en général, pas s'il va monter ou baisser. Le prix peut sortir de la fourchette, environ 3 fois sur 10 : ce n'est ni un plancher ni un plafond."),
+    chart([{ name: 'Mouvement typique sur 30 jours', cls: 'c-main', pts: typical }], { title: `${sym} : de combien le prix bouge en général en 30 jours (±, en %)`, y: y => pm(y), x: day, dates: true }),
+    `<h3 class="t-h3">Ce que ça implique</h3>
+    ${z ? `<div class="t-imp"><span class="k">En ce moment : ${z.name}</span>
+      <p><b>Ce que ça veut dire</b>${z.means}</p><p><b>Ce qui peut arriver au prix</b>${z.price}</p><p><b>Comment t'en servir</b>${z.use}</p>
+      <p><b>Ce que disent nos chiffres</b>${verdict} ${dir}</p></div>` : ''}
+    <div class="t-sub">Toutes les zones</div>
+    <ul class="t-zones">${zs.map(x => `<li${x.id === f.zone ? ' class="on" aria-current="true"' : ''}><b>${x.name}</b><span class="r">${x.range}</span><span>${x.price}</span></li>`).join('')}</ul>
+    <div class="t-sub">De combien le prix ${state.v.lsAsset === 'eth' ? "de l'ETH" : 'du BTC'} a bougé ensuite, selon la zone (données Bitstamp depuis ${day(f.since)})</div>
+    <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Zone</th><th>7 jours après</th><th>30 jours après</th></tr></thead><tbody>
+      ${zs.map(x => line(x.name, f.zones[x.id], x.id === f.zone ? 'on' : '')).join('')}
+      ${line('Tous les jours (pour comparer)', A, 'ref')}
+    </tbody></table></div>
+    ${note("Mouvement typique : la moitié des cas a bougé moins que ce chiffre, à la hausse ou à la baisse, l'autre moitié plus. La zone de chaque jour est calculée avec les seules données connues ce jour-là. Le passé ne garantit pas l'avenir.")}`,
+    `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
+    rows([
+      ['Fini dans la fourchette à 7 jours', `${pc(H[7].all, 0)} des jours (${pc(H[7].h1, 0)} avant ${day(H[7].mid)}, ${pc(H[7].h2, 0)} après)`],
+      ['Fini dans la fourchette à 30 jours', `${pc(H[30].all, 0)} des jours (${pc(H[30].h1, 0)} avant ${day(H[30].mid)}, ${pc(H[30].h2, 0)} après)`],
+    ]),
+    note(`On a refait le calcul pour chacun des ${fmt(H[30].n, 0)} jours depuis ${day(H[30].from)}, avec seulement les prix connus ce jour-là, puis regardé où était le prix 7 et 30 jours plus tard. En théorie, il devrait finir dans la fourchette 68 fois sur 100 : c'est à peu près ce qu'on trouve, sur chaque moitié de l'historique. On a aussi essayé l'indice de volatilité tiré des options (DVOL de Deribit) : il ne fait pas mieux. Mis à jour ${ago(state.outils.generatedAt)}.`),
+  ].join('');
+}
+function fourchetteMethod() {
+  const f = state.outils?.fourchette?.[state.v.lsAsset];
+  if (!f) return null;
+  return [
+    ['Les données', `Les prix de clôture quotidiens ${state.v.lsAsset === 'eth' ? "de l'ETH" : 'du BTC'} sur Bitstamp depuis ${day(f.since - 365)}.`],
+    ["L'agitation", "Pour chaque jour, on mesure de combien le prix bouge d'un jour à l'autre (l'écart-type des variations quotidiennes, aussi appelé volatilité) sur les 30, 90 et 365 derniers jours. On fait un mélange : 40 % pour les 30 jours, 30 % pour les 90 jours, 30 % pour l'année. Le récent compte plus, sans oublier le long terme."],
+    ['La fourchette', "On ramène cette agitation à 7 ou 30 jours (elle grandit comme la racine carrée du temps). La fourchette va d'un écart-type sous le prix actuel à un écart-type au-dessus : en théorie, le prix y reste 68 fois sur 100."],
+    ['Les zones', "On compare l'agitation du jour à celle des 365 jours d'avant : parmi les 20 % les plus calmes, parmi les 20 % les plus agités, ou entre les deux."],
+    ['Le test', "On refait tout pour chaque jour passé avec seulement les prix connus ce jour-là, puis on compte combien de fois le prix a vraiment fini dans la fourchette. C'est le cadre « Est-ce que ça marche ? »."],
   ];
 }
 

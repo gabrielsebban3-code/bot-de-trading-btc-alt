@@ -9,6 +9,7 @@ import { attempt, fetchJson, fetchText, mapLimit } from './lib/http.mjs';
 import { mergeFlows, parseFarside } from '../js/outils-data.js';
 import { mergePoints } from '../js/marche-lib.js';
 import { candleStats } from '../js/bougie-lib.js';
+import { rangeStats } from '../js/fourchette-lib.js';
 import { liquidationSummary, positionsOf } from '../js/liquidations-lib.js';
 import { addSnapshot, allPositions, groupBook, grosSummary, marketRows } from '../js/hyperliquid-lib.js';
 
@@ -127,9 +128,13 @@ async function bitstamp(pair, from) {
 }
 
 // Bougie du mois et de la semaine en cours, comparée aux bougies passées (js/bougie-lib.js).
+// Les mêmes bougies servent à la « Fourchette probable » (js/fourchette-lib.js).
 async function bougies(pair, from) {
   const candles = await bitstamp(pair, from);
-  return { since: candles[0][0], last: candles.at(-1)[0], m: candleStats(candles, 'm'), w: candleStats(candles, 'w') };
+  return {
+    bougie: { since: candles[0][0], last: candles.at(-1)[0], m: candleStats(candles, 'm'), w: candleStats(candles, 'w') },
+    fourchette: rangeStats(candles),
+  };
 }
 
 // Vraies liquidations sur Hyperliquid : les comptes y sont publics. On prend les plus gros comptes du classement
@@ -277,7 +282,8 @@ async function main() {
     eur: eur?.rates?.USD ? { usd: eur.rates.USD, date: eur.date } : previous?.eur ?? null,
     liquidations: liq ?? previous?.liquidations ?? null,
     hyperliquid: { gros: hl?.gros ?? previous?.hyperliquid?.gros ?? null, marches: hlm ?? previous?.hyperliquid?.marches ?? null },
-    bougie: { btc: bgBtc ?? previous?.bougie?.btc ?? null, eth: bgEth ?? previous?.bougie?.eth ?? null },
+    bougie: { btc: bgBtc?.bougie ?? previous?.bougie?.btc ?? null, eth: bgEth?.bougie ?? previous?.bougie?.eth ?? null },
+    fourchette: { btc: bgBtc?.fourchette ?? previous?.fourchette?.btc ?? null, eth: bgEth?.fourchette ?? previous?.fourchette?.eth ?? null },
   };
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, 'outils.json'), JSON.stringify(out));
@@ -308,6 +314,8 @@ async function main() {
   for (const a of ['btc', 'eth']) {
     const b = out.bougie[a];
     for (const k of ['m', 'w']) if (b?.[k]) console.log(`Bougie ${a} ${k} : jour ${b[k].k}/${b[k].len}, ${b[k].periods} périodes, plus haut dépassé ${b[k].similar.high?.toFixed(0)} %, plus bas ${b[k].similar.low?.toFixed(0)} %, vert ${b[k].similar.green?.toFixed(0)} %`);
+    const f = out.fourchette[a];
+    if (f) console.log(`Fourchette ${a} : agitation ${f.vol} % (rang ${f.rank}, ${f.zone}), 7 j −${f.ranges[7].down}/+${f.ranges[7].up} %, 30 j −${f.ranges[30].down}/+${f.ranges[30].up} %, dans la fourchette 30 j ${f.hit[30].all} % (${f.hit[30].h1} / ${f.hit[30].h2}), zones ${JSON.stringify(f.zones)}`);
   }
   // Sur une branche de test, une copie allégée part dans le journal pour les aperçus (bêta) : le total de chaque jour,
   // le détail par ETF sur les 20 derniers jours seulement, avec des sommes de contrôle pour vérifier la recopie.
@@ -324,6 +332,7 @@ async function main() {
       taker: out.taker,
       eur: out.eur,
       bougie: out.bougie,
+      fourchette: out.fourchette,
       liquidations: out.liquidations,
       hyperliquid: out.hyperliquid,
     };
