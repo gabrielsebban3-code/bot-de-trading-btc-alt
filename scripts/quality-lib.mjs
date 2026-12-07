@@ -43,6 +43,10 @@ export function words(title) {
     .filter(w => w.length > 1 && !STOP.has(w)));
 }
 
+export function numbers(title) {
+  return new Set((String(title || '').match(/\d[\d\s.,]*/g) || []).map(n => n.replace(/[\s.,]+$/, '').replace(/\s/g, '')).filter(n => /\d{2,}|\d[.,]\d/.test(n)));
+}
+
 export function similarity(a, b) {
   const A = words(a);
   const B = words(b);
@@ -61,7 +65,13 @@ export function duplicateNews(items, now = Date.now()) {
     for (let j = i + 1; j < shown.length; j++) {
       const a = shown[i];
       const b = shown[j];
-      const score = similarity(a.titleEn || a.title, b.titleEn || b.title);
+      const ta = a.titleEn || a.title;
+      const tb = b.titleEn || b.title;
+      // Titres sur un même modèle (« X BTC envoyés de Binance… ») mais montants différents : deux faits distincts.
+      const na = numbers(ta);
+      const nb = numbers(tb);
+      if (na.size && nb.size && ![...na].some(n => nb.has(n))) continue;
+      const score = similarity(ta, tb);
       if (score >= DUP_MIN) out.push({ id: `actu-${[a.id, b.id].sort().join('-')}`, a: a.title, b: b.title, score });
     }
   }

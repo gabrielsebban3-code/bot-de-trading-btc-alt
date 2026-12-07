@@ -73,3 +73,14 @@ test('message Discord lisible', () => {
   assert.match(e.description, /Prix ETH affiché 1\s500 \$, Coinbase entre 1\s450 \$ et 1\s460 \$/);
   assert.match(e.description, /2,7 %/);
 });
+
+test('même modèle de titre mais montants différents : pas un doublon (vu en vrai le 7 déc.)', () => {
+  const now = Date.now();
+  const items = [
+    { id: 'a', time: now, importance: 'medium', title: '23 016 BTC (1,1 Md$) envoyés de Binance vers un portefeuille inconnu' },
+    { id: 'b', time: now, importance: 'medium', title: '43 999 BTC (2,1 Md$) envoyés de Binance vers un portefeuille inconnu' },
+    { id: 'c', time: now, importance: 'medium', title: '136 000 ETH (195 M$) envoyés d\'un portefeuille inconnu vers Binance' },
+  ];
+  // Les 3 transferts de baleines ne sont jamais rapprochés entre eux (ce que la veille signalait à tort).
+  assert.deepEqual(duplicateNews(items, now).slice(), []);
+});
