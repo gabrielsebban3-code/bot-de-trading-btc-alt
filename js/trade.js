@@ -78,7 +78,7 @@ function page(s) {
           ${projectLink(s.symbol)}${open ? newsLink(s) : ''}</div>
       </div>
     </div>
-    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Fais tes propres recherches avant tout investissement.</div>`;
+    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi. Fais tes propres recherches avant d'investir.</div>`;
 }
 
 const tpOf = s => s.tp?.[0] ?? s.tp1;
