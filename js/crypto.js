@@ -125,7 +125,7 @@ function page({ d, ratio }) {
         ${linksBox(d)}
       </div>
     </div>
-    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Fais tes propres recherches avant tout investissement.</div>
+    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi. Fais tes propres recherches avant d'investir.</div>
     <p class="fine">${d.candles.line
       ? 'Source gratuite : CoinGecko (cours, chiffres clés, présentation). Cette crypto n\'est pas sur OKX : courbe des clôtures quotidiennes sur un an.'
       : `Sources gratuites : OKX (bougies ${esc(d.okx?.candles || '')}${d.okx?.swap ? ', funding, open interest, comptes long / short' : ''}), CoinGecko (chiffres clés, présentation).`} Fiche mise à jour toutes les heures.</p>`;

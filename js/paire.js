@@ -89,7 +89,7 @@ function page(a, d) {
       </div>
     </div>
     ${tradesBox(a)}
-    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Fais tes propres recherches avant tout investissement.</div>
+    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi. Fais tes propres recherches avant d'investir.</div>
     <p class="fine">Source gratuite : bougies du perpétuel ${esc(a.symbol)}-USDT sur OKX. Fiche mise à jour toutes les heures.</p>`;
 }
 

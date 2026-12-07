@@ -75,7 +75,7 @@ function draw() {
     ${block(ready, readyCard, 'Aucune crypto à moins de 3 % de son prix de déclenchement pour le moment.')}
     <h2 class="section">Toutes les cryptos</h2>
     ${table()}
-    <div class="nfa">⚠ Le scanner applique une méthode automatique : ce n'est pas un conseil financier. Sur les cryptos autres que BTC, ETH et SOL, la méthode n'a pas été testée sur le passé.</div>`;
+    <div class="nfa">⚠ Le scanner applique une méthode automatique : ce n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi. Sur les cryptos autres que BTC, ETH et SOL, la méthode n'a pas été testée sur le passé.</div>`;
 }
 
 // Bloc de cartes : tout avec Premium, les premières sinon.
