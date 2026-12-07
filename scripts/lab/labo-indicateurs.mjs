@@ -9,7 +9,9 @@ const day = ts => new Date(ts).toISOString().slice(0, 10);
 const out = {};
 const log = (...a) => console.log('[labo]', ...a);
 
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 async function src(name, fn) {
+  if (ONLY && !ONLY.includes(name)) return;
   const t = Date.now();
   try { out[name] = await fn(); log(name, 'OK', Array.isArray(out[name]) ? out[name].length : Object.keys(out[name]).length, 'lignes', ((Date.now() - t) / 1000).toFixed(0) + ' s'); }
   catch (e) { log(name, 'ÉCHEC', e.message); }
@@ -19,13 +21,13 @@ async function src(name, fn) {
 async function bitstamp(pair) {
   const rows = new Map();
   let start = Date.UTC(2011, 7, 1) / 1000;
-  for (let k = 0; k < 10; k++) {
+  for (let k = 0; k < 20; k++) {
     const r = await fetchJson(`https://www.bitstamp.net/api/v2/ohlc/${pair}/?step=86400&limit=1000&start=${start}`);
     const d = r.data.ohlc;
     if (!d.length) break;
     for (const c of d) rows.set(day(c.timestamp * 1000), [+c.open, +c.high, +c.low, +c.close, +c.volume]);
     const last = +d[d.length - 1].timestamp;
-    if (d.length < 1000) break;
+    if (last + 86400 <= start) break;
     start = last + 86400;
     await sleep(300);
   }
@@ -65,7 +67,7 @@ await src('btc', () => bitstamp('btcusd'));
 await src('premium', async () => {
   const from = Date.UTC(2019, 0, 1);
   const [cb, bn] = [await coinbase('BTC-USD', 3600, from), await binance('BTCUSDT', '1h', from)];
-  log('heures Coinbase', cb.size, 'Binance', bn.size);
+  log('heures Coinbase', cb.size, new Date(Math.max(...cb.keys())).toISOString(), 'Binance', bn.size, new Date(Math.max(...bn.keys())).toISOString());
   const days = {};
   for (const [t, c] of cb) {
     const b = bn.get(t);
