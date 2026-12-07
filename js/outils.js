@@ -820,14 +820,14 @@ function fourchetteTool() {
   const span = r => `<span class="down">−${fmt(r.down, 1)} %</span> à <span class="up">+${fmt(r.up, 1)} %</span>`;
   const level = f.rank == null ? '' : f.rank > 80 ? 'élevée' : f.rank < 20 ? 'faible' : 'habituelle';
   const typical = f.history.map(([d, v]) => [d, v * Math.sqrt(30 / 365)]);
-  const cell = (m, inn) => `${pm(m)}<small>dans la fourchette ${times(inn)}</small>`;
-  const line = (label, s, cls = '') => `<tr class="${cls}"><td class="l">${label}<small>${s.days} jours${s.episodes > 1 ? `, ${s.episodes} périodes` : ''}</small></td><td class="num">${cell(s.move7, s.inside7)}</td><td class="num">${cell(s.move30, s.inside30)}</td></tr>`;
+  const cell = (m, inn) => `${pm(m)}<small>${times(inn)} dedans</small>`;
+  const line = (label, s, cls = '') => `<tr class="${cls}"><td class="l">${label}<small>${fmt(s.days, 0)} jours${s.episodes > 1 ? `, ${s.episodes} périodes` : ''}</small></td><td class="num">${cell(s.move7, s.inside7)}</td><td class="num">${cell(s.move30, s.inside30)}</td></tr>`;
   const d30 = zn.inside30 - A.inside30;
   const verdict = Math.abs(d30) < 5
     ? `Dans cette situation, le prix a fini dans la fourchette à 30 jours ${times(zn.inside30)}, comme d'habitude (${times(A.inside30)}).`
     : `Dans cette situation, le prix a fini dans la fourchette à 30 jours ${times(zn.inside30)}, contre ${times(A.inside30)} d'habitude : elle est ${d30 < 0 ? 'souvent trop étroite' : 'plutôt large'} en ce moment.`;
   const dirSame = Math.abs(zn.up30 - A.up30) < 8;
-  const dir = `Le sens ${dirSame ? 'ne change presque pas' : 'change un peu, mais pas assez pour s\'y fier'} : le prix était plus haut 30 jours après ${times(zn.up30)}, contre ${times(A.up30)} tous jours confondus.`;
+  const dir = `Le sens ${dirSame ? 'ne change presque pas' : 'change un peu, mais pas assez pour s\'y fier'} : le prix était plus haut 30 jours après dans ${pc(zn.up30, 0)} des cas, contre ${pc(A.up30, 0)} tous jours confondus.`;
   const H = f.hit;
   return [
     hero(`${sym} dans 7 jours : la fourchette probable`, `${px(R7.lo)} $ – ${px(R7.hi)} $`, `${span(R7)} autour du prix actuel (${px(f.price)} $). Le prix y a fini ${times(zn.inside7)} dans une situation comme aujourd'hui.`),
@@ -836,7 +836,7 @@ function fourchetteTool() {
       ["Agitation du marché", `${level}${f.rank != null ? `, plus forte que ${fmt(f.rank, 0)} % des jours de l'année passée` : ''}`],
     ]),
     note("La fourchette dit de combien le prix bouge en général, pas s'il va monter ou baisser. Le prix peut sortir de la fourchette, environ 3 fois sur 10 : ce n'est ni un plancher ni un plafond."),
-    chart([{ name: 'Mouvement typique sur 30 jours', cls: 'c-main', pts: typical }], { title: `${sym} : de combien le prix bouge en général en 30 jours (±, en %)`, y: y => pm(y), x: day, dates: true }),
+    chart([{ name: 'Mouvement typique sur 30 jours', cls: 'c-main', pts: typical }], { title: `${sym} : mouvement typique en 30 jours`, y: y => pm(y), x: day, dates: true }),
     `<h3 class="t-h3">Ce que ça implique</h3>
     ${z ? `<div class="t-imp"><span class="k">En ce moment : ${z.name}</span>
       <p><b>Ce que ça veut dire</b>${z.means}</p><p><b>Ce qui peut arriver au prix</b>${z.price}</p><p><b>Comment t'en servir</b>${z.use}</p>
@@ -848,7 +848,7 @@ function fourchetteTool() {
       ${zs.map(x => line(x.name, f.zones[x.id], x.id === f.zone ? 'on' : '')).join('')}
       ${line('Tous les jours (pour comparer)', A, 'ref')}
     </tbody></table></div>
-    ${note("Mouvement typique : la moitié des cas a bougé moins que ce chiffre, à la hausse ou à la baisse, l'autre moitié plus. La zone de chaque jour est calculée avec les seules données connues ce jour-là. Le passé ne garantit pas l'avenir.")}`,
+    ${note("Mouvement typique : la moitié des cas a bougé moins que ce chiffre, à la hausse ou à la baisse, l'autre moitié plus. « Dedans » : combien de fois le prix a fini dans la fourchette. La zone de chaque jour est calculée avec les seules données connues ce jour-là. Le passé ne garantit pas l'avenir.")}`,
     `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
     rows([
       ['Fini dans la fourchette à 7 jours', `${pc(H[7].all, 0)} des jours (${pc(H[7].h1, 0)} avant ${day(H[7].mid)}, ${pc(H[7].h2, 0)} après)`],

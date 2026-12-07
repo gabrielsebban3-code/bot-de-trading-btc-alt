@@ -137,7 +137,7 @@ export const ZONES = {
       use: 'Sers-toi de la fourchette pour juger si un objectif est réaliste ou si un stop est trop serré.' },
     { id: 'agite', name: 'Marché agité', range: "parmi les 20 % des jours les plus agités de l'année passée",
       means: "Le prix bouge beaucoup plus que d'habitude : grosses bougies, forts écarts d'un jour à l'autre.",
-      price: "La fourchette est large. Le prix y reste souvent, car l'agitation finit en général par se calmer. Mais des chutes ou des envolées brutales sont plus probables que d'habitude.",
+      price: "La fourchette est large. Sur notre historique, le prix y est resté plus souvent que d'habitude, car l'agitation finit en général par se calmer, mais pas à chaque période. Des chutes ou des envolées brutales restent plus probables que d'habitude.",
       use: 'Réduis la taille de tes positions : un même stop en % est touché plus facilement quand le marché est agité.' },
   ],
 };
