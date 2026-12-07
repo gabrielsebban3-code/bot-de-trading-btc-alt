@@ -84,6 +84,7 @@ export function routeOutils(url, opts) {
     return undefined;
   }
   if (u.host === 'stats-data.hyperliquid.xyz') {
+    if (u.pathname.endsWith('/vaults')) return [{ apr: 0.1, summary: { vaultAddress: `0x${(1).toString(16).padStart(40, '0')}`, name: 'HLP' } }];
     return { leaderboardRows: Array.from({ length: 80 }, (_, i) => ({ ethAddress: `0x${(i + 1).toString(16).padStart(40, '0')}`, accountValue: String(1e7 / (i + 1)), displayName: null })) };
   }
   if (u.host === 'api.hyperliquid.xyz') {
@@ -96,7 +97,11 @@ export function routeOutils(url, opts) {
         { type: 'oneWay', position: { coin: 'ETH', szi: String(-50 / i), entryPx: '1750', positionValue: String(90000 / i), liquidationPx: i % 7 ? String(1800 * (1 + (i % 15) / 100)) : null, leverage: { type: 'cross', value: 5 } } },
       ] };
     }
-    return [{ universe: SYMS.map(name => ({ name })) }, SYMS.map((_, i) => ({ funding: String((0.0000125 - i * 0.000004).toFixed(7)), markPx: i === 0 ? '62000' : i === 1 ? '1800' : '1', openInterest: i === 0 ? '30000' : i === 1 ? '500000' : '1' }))];
+    if (body.type === 'predictedFundings') return SYMS.map((name, i) => [name, [['BinPerp', { fundingRate: String(0.0001 - i * 0.00001), nextFundingTime: 0, fundingIntervalHours: 8 }], ['HlPerp', { fundingRate: '0.0000125', fundingIntervalHours: 1 }], ['BybitPerp', i % 3 ? { fundingRate: '0.00005', fundingIntervalHours: 4 } : null]]]);
+    if (body.type === 'perpsAtOpenInterestCap') return [SYMS[2]];
+    if (body.type === 'fundingHistory') return Array.from({ length: 168 }, (_, h) => ({ coin: body.coin, fundingRate: String(0.00001 + (h % 5) * 0.000002), premium: '0', time: body.startTime + h * 3600000 }));
+    if (body.type === 'candleSnapshot') return Array.from({ length: 9 }, (_, d) => { const t = (Math.floor(body.req.startTime / DAY) + d) * DAY; return { t, o: String(100 + d), c: String(101 + d), h: '110', l: '95', v: '1' }; });
+    return [{ universe: SYMS.map(name => ({ name, maxLeverage: 20 })) }, SYMS.map((_, i) => ({ dayNtlVlm: String(1e9 / (i + 1)), prevDayPx: i === 0 ? '61000' : i === 1 ? '1850' : '1', premium: '0.0001', funding: String((0.0000125 - i * 0.000004).toFixed(7)), markPx: i === 0 ? '62000' : i === 1 ? '1800' : '1', openInterest: i === 0 ? '30000' : i === 1 ? '500000' : '1' }))];
   }
   if (u.host === 'www.bitstamp.net') {
     const m = u.pathname.match(/^\/api\/v2\/ohlc\/(btcusd|ethusd)\/$/);

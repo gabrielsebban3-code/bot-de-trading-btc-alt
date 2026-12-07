@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { attempt, fetchJson } from './lib/http.mjs';
 import { liveOpenInterest, withLive } from './lib/cryptos.mjs';
-import { agendaEvents, altSeason, compact, mergePoints, realCoins, SECTORS, signals, toDaily, verdict } from '../js/marche-lib.js';
+import { agendaEvents, altSeason, capChange24h, compact, mergePoints, realCoins, SECTORS, signals, toDaily, verdict } from '../js/marche-lib.js';
 import { changeOver } from '../js/crypto-lib.js';
 
 const argv = process.argv.slice(2);
@@ -40,6 +40,24 @@ async function closes(instId) {
     rows.push(...older);
   }
   return toDaily(rows.map(r => [Number(r[0]), Number(r[4])]));
+}
+
+// Variation sur 90 jours de BTC et des 50 plus grosses altcoins, d'après les clôtures quotidiennes d'OKX (CoinGecko ne
+// la donne pas). Une paire OKX dont le prix s'écarte de plus de 10 % de CoinGecko est un autre token du même nom : ignorée.
+async function changes90(market) {
+  const out = new Map();
+  for (const c of realCoins(market).slice(0, 51)) {
+    // Une seule tentative par paire : beaucoup n'existent pas chez OKX, inutile de réessayer.
+    const res = await fetchJson(`${OKX}/market/candles?instId=${encodeURIComponent(c.symbol)}-USDT&bar=1Dutc&limit=100`, { retries: 0, timeout: 10_000 }).catch(() => null);
+    const rows = res?.code === '0' ? res.data : null;
+    if (process.env.DINEXO_FAST !== '1') await sleep(120);
+    if (!rows || rows.length < 91 || !(c.price > 0)) continue;
+    const last = Number(rows[0][4]), then = Number(rows[90][4]);
+    if (!(then > 0) || Math.abs(last / c.price - 1) > 0.1) continue;
+    out.set(c.symbol, last / then - 1);
+  }
+  console.log(`Saison des altcoins : variation sur 90 jours trouvée chez OKX pour ${out.size} cryptos sur 51`);
+  return out;
 }
 
 // Funding BTC : une valeur toutes les 8 h, moyenne par jour, en % par période.
@@ -161,10 +179,18 @@ async function main() {
   const top = market ? realCoins(market).slice(0, 20) : previous?.top || [];
   const today = Math.floor(now / 86_400_000);
 
-  // Saison des altcoins, avec un point par jour gardé d'un passage à l'autre.
-  const season = market && altSeason(market);
+  // Capitalisation : variation sur 24 h recalculée à partir des 250 plus grosses cryptos.
+  const capCh = market && capChange24h(market);
+  if (capCh != null && tiles.marketCap) {
+    console.log(`Capitalisation sur 24 h : ${(capCh * 100).toFixed(2)} % d'après les 250 plus grosses (CoinGecko global : ${tiles.marketCap.change24h == null ? '—' : (tiles.marketCap.change24h * 100).toFixed(2)} %)`);
+    tiles.marketCap.change24h = capCh;
+  }
+
+  // Saison des altcoins sur 90 jours (clôtures OKX), avec un point par jour gardé d'un passage à l'autre.
+  const long = market && (await attempt('Saison des altcoins 90 jours (OKX)', () => changes90(market))).value;
+  const season = market && altSeason(market, 50, long);
   const altseason = season ? { ...season, history: mergePoints(previous?.altseason?.history, [[today, season.value]], 400) } : previous?.altseason || null;
-  if (season) console.log(`Saison des altcoins : ${season.beat}/${season.total} font mieux que BTC sur 30 jours (BTC ${(season.btc30d * 100).toFixed(1)} %) → ${season.label} (${season.value})`);
+  if (season) console.log(`Saison des altcoins : ${season.beat}/${season.total} font mieux que BTC sur ${season.days} jours (BTC ${(season.btcChange * 100).toFixed(1)} %, médiane des altcoins ${(season.altMedian * 100).toFixed(1)} %) → ${season.label} (${season.value})`);
 
   // Secteurs : capitalisation et variation sur 24 h des catégories CoinGecko suivies. CoinGecko ne donne pas la
   // variation sur 7 jours : chaque secteur garde un point par jour d'un passage à l'autre pour la calculer.

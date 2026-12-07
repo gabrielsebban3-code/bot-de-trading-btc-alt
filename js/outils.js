@@ -6,6 +6,7 @@ import { drawPanes } from './chart.js';
 import { averageEntry, compound, convert, dca, dcaProjection, num, percentile, riskReward, streaks } from './outils-lib.js';
 import { afterStats, annualFunding, changeOver, flowSummary, rankOf, rolling } from './outils-data.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
+import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'dinexo-outils';
@@ -18,7 +19,7 @@ const DEFAULTS = {
   rate: '2', months: '36', monthly: '0', goal: '50000',
   buys: JSON.stringify([['100000', '1000'], ['90000', '1000'], ['80000', '1000']]), now: '85000', avgTarget: '87000',
   convAmount: '1', convFrom: 'BTC', convTo: 'EUR',
-  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm',
+  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol',
 };
 
 const F = {
@@ -52,6 +53,8 @@ const F = {
   etfAsset: { label: 'ETF', choice: [['btc', 'Bitcoin'], ['eth', 'Ether']] },
   etfPeriod: { label: 'Période', choice: [['30', '1 mois'], ['90', '3 mois'], ['365', '1 an'], ['all', 'Tout']] },
   lsAsset: { label: 'Actif', choice: [['btc', 'BTC'], ['eth', 'ETH']] },
+  hlAsset: { label: 'Crypto', choice: [['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL'], ['HYPE', 'HYPE']] },
+  hlSort: { label: 'Trier par', choice: [['vol', 'Volume'], ['fund', 'Funding'], ['gap', 'Écart avec Binance'], ['chg7', 'Prix sur 7 jours']] },
   bgKind: { label: 'Bougie', choice: [['m', 'Du mois'], ['w', 'De la semaine']], sub: ['bougie mensuelle', 'du lundi au dimanche'] },
 };
 
@@ -122,12 +125,27 @@ const TOOLS = [
       "Il suit surtout le prix : il dit où en est l'humeur, pas où va le prix demain.",
     ] },
   { id: 'liq', cat: 'data', name: 'Liquidations', calc: liqTool, fields: () => ['lsAsset'],
-    intro: () => "Les prix où des positions à levier seraient fermées de force (liquidées). Ce sont les vrais prix de liquidation, pas une estimation : sur Hyperliquid, chaque compte est public. On lit les positions d'environ 1 200 comptes : les plus gros et les plus actifs de la semaine.",
+    intro: () => "Les prix où des positions à levier seraient fermées de force (liquidées). Ce sont les vrais prix de liquidation, pas une estimation : sur Hyperliquid, chaque compte est public. On lit les positions d'environ 1 400 comptes : les plus gros, les plus gagnants et les plus actifs de la semaine.",
     how: [
       'Barre rouge, sous le prix : des acheteurs à levier (longs) liquidés si le prix descend jusque-là. Leur fermeture forcée vend, ce qui peut accélérer la baisse.',
       'Barre verte, au-dessus du prix : des vendeurs à levier (shorts) liquidés si le prix monte jusque-là. Leur fermeture forcée achète, ce qui peut accélérer la hausse.',
       "Plus la barre est haute, plus il y a d'argent en jeu à ce niveau.",
       "Seulement Hyperliquid : Binance, OKX et les autres ne publient pas les positions de leurs clients.",
+    ] },
+  { id: 'hlgros', cat: 'data', name: 'Gros comptes Hyperliquid', calc: hlGrosTool, fields: () => ['hlAsset'],
+    intro: () => "Sur Hyperliquid, chaque compte est public. On regarde chaque heure les positions d'environ 1 400 gros comptes et on compte combien d'argent ils mettent à l'achat (long) et à la vente (short), crypto par crypto.",
+    how: [
+      "Les plus riches : les 300 comptes qui ont le plus d'argent. Souvent prudents, avec peu de levier.",
+      'Les plus gagnants : les 200 comptes qui ont gagné le plus depuis leur arrivée sur Hyperliquid.',
+      'Les plus actifs : les 900 comptes qui ont le plus échangé cette semaine. Souvent beaucoup de levier.',
+      "On compte l'argent misé, pas le nombre de comptes. Les coffres gérés pour d'autres (dont HLP, le teneur de marché d'Hyperliquid) sont mis de côté.",
+    ] },
+  { id: 'hlmarches', cat: 'data', name: 'Marchés Hyperliquid', calc: hlMarchesTool, fields: () => ['hlSort'],
+    intro: () => "Les 30 cryptos les plus échangées sur Hyperliquid : prix, argent engagé à levier, funding, et la comparaison avec Binance et Bybit.",
+    how: [
+      "Funding : ce que les acheteurs à levier paient aux vendeurs (ou l'inverse quand il est négatif), ramené à 8 heures. Élevé = beaucoup de monde parie sur la hausse.",
+      "Écart avec Binance : si le funding est bien plus haut sur Hyperliquid, ses traders sont plus optimistes que ceux de Binance sur cette crypto.",
+      'Ouvert : total des paris à levier encore en cours sur Hyperliquid, en dollars (open interest).',
     ] },
   { id: 'oi', cat: 'data', name: 'Open interest', calc: oiTool, fields: () => [],
     intro: () => "L'open interest, c'est la somme de tous les contrats à levier encore ouverts sur le bitcoin (OKX), en dollars. S'il monte, de nouveaux traders entrent avec du levier ; s'il baisse, ils sortent.",
@@ -834,6 +852,92 @@ function liqTool() {
       <p><b>Limite</b>On ne voit que Hyperliquid. Binance et OKX pèsent beaucoup plus lourd et ne publient pas les positions de leurs clients.</p>
     </div>`,
     note(`Source : Hyperliquid (positions publiques de ${fmt(L.accounts)} comptes du classement : les plus gros et les plus actifs de la semaine). Mis à jour ${ago(state.outils.generatedAt)}.`),
+  ].join('');
+}
+
+// Gros comptes Hyperliquid : part de l'argent à l'achat, par groupe de comptes (js/hyperliquid-lib.js).
+const share0 = v => (v == null ? '—' : `${fmt(Math.round(v), 0)} %`);
+const shareCell = cell => {
+  const v = longShare(cell);
+  if (v == null) return '<span class="muted">—</span>';
+  return `<span class="${v >= 60 ? 'up' : v <= 40 ? 'down' : ''}">${share0(v)}</span>`;
+};
+function hlGrosTool() {
+  const G = state.outils?.hyperliquid?.gros;
+  const coin = state.v.hlAsset;
+  const c = G?.coins?.[coin];
+  if (!c) return G ? '<div class="empty">Pas assez de positions sur cette crypto chez les comptes suivis.</div>' : noData();
+  const h = G.history?.[coin] || [];
+  const s = Object.fromEntries(HL_GROUPS.map(([k]) => [k, longShare(c[k])]));
+  const total = k => c[k][0] + c[k][1];
+  const side = v => (v >= 60 ? 'penchent nettement vers la hausse' : v <= 40 ? 'penchent nettement vers la baisse' : 'sont partagés');
+  const gap = s.win != null && s.active != null && Math.abs(s.win - s.active) >= 20
+    ? `Les plus gagnants et les plus actifs ne sont pas d'accord : ${share0(s.win)} à l'achat chez les gagnants, ${share0(s.active)} chez les actifs. Beaucoup de traders suivent plutôt les gagnants, mais rien ne prouve encore qu'ils ont raison.`
+    : 'Les plus gagnants et les plus actifs penchent à peu près du même côté.';
+  const seen = c.oi > 0 ? ` C'est ${fmt(Math.min(100, (total('all') / c.oi) * 100), 0)} % de tout ce qui est ouvert sur ${coin} chez Hyperliquid (${mUsd(c.oi)}).` : '';
+  const first = h[0]?.[0];
+  const n = h.length;
+  const list = Object.keys(G.coins);
+  return [
+    hero(`Les 300 comptes les plus riches, sur ${coin}`, `${share0(s.rich)} à l'achat`, `ils ${side(s.rich)} · ${share0(100 - s.rich)} de leur argent parie sur la baisse · ${mUsd(total('rich'))} en jeu`),
+    rows(HL_GROUPS.map(([k, label]) => [label, `${share0(s[k])} à l'achat · ${fmt(c[k][2])} comptes acheteurs, ${fmt(c[k][3])} vendeurs · ${mUsd(total(k))}`])),
+    note(gap),
+    n >= 2
+      ? chart(HL_GROUPS.slice(0, 3).map(([k, label], i) => ({ name: label, cls: ['c-main', 'c-alt', 'c-paid'][i], pts: h.filter(x => x[i + 1] != null).map(x => [x[0], x[i + 1]]) })),
+        { title: `Part de l'argent à l'achat sur ${coin}, en %`, y: y => `${fmt(y, 0)} %`, x: day, dates: true, ref: 50 })
+      : note("La courbe jour par jour apparaîtra dès demain : on garde une photo par jour.", 'muted'),
+    `<div class="t-sub">Toutes les cryptos suivies</div>`,
+    `<div class="wrap flat"><table class="static t-after t-hl"><thead><tr><th class="l">Crypto</th><th>Plus riches</th><th>Plus gagnants</th><th>Plus actifs</th></tr></thead><tbody>${
+      list.map(k => { const x = G.coins[k]; return `<tr${k === coin ? ' class="on"' : ''}><td class="l">${esc(k)}<small>${mUsd(x.all[0] + x.all[1])} lus</small></td><td class="num">${shareCell(x.rich)}</td><td class="num">${shareCell(x.win)}</td><td class="num">${shareCell(x.active)}</td></tr>`; }).join('')}</tbody></table></div>`,
+    note("Pourcentage de l'argent placé à l'achat. En vert : 60 % ou plus (penchent vers la hausse). En rouge : 40 % ou moins (penchent vers la baisse)."),
+    `<h3 class="t-h3">Est-ce que ça aide à prévoir le prix ?</h3>
+    <div class="t-imp"><span class="k">Pas encore vérifié</span>
+      <p><b>Ce qu'on sait déjà</b>Sur Binance, une donnée proche (ce que font les plus gros traders) est la seule de nos tests qui a servi : quand ils étaient très acheteurs, nos achats de l'onglet Setups ont moins bien marché. Depuis, Setups risque moitié moins dans ce cas.</p>
+      <p><b>Ce qu'on fait</b>Hyperliquid ne garde pas l'historique de ces positions : on prend une photo par jour depuis le ${first ? day(first) : "lancement"} (${n} jour${n > 1 ? 's' : ''} pour l'instant). Vers 90 jours, on testera si ça annonce quelque chose, et on l'écrira ici.</p>
+      <p><b>En attendant</b>Sers-t'en pour voir de quel côté penche l'argent des gros, pas comme un signal d'achat ou de vente.</p>
+      <p><b>Limite</b>On ne voit que Hyperliquid, et une partie de ses comptes.${seen}</p>
+    </div>`,
+    note(`Source : Hyperliquid (positions publiques de ${fmt(G.counts?.all ?? 0)} comptes du classement, coffres exclus). Mis à jour ${ago(state.outils.generatedAt)}.`),
+  ].join('');
+}
+
+// Marchés Hyperliquid : tableau des 30 perpétuels les plus échangés.
+const f8 = (v, warn = true) => (v == null ? '<span class="muted">—</span>' : `<span class="${warn && v > 0.03 ? 'down' : warn && v < -0.01 ? 'up' : ''}">${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), 4)} %</span>`);
+function hlMarchesTool() {
+  const M = state.outils?.hyperliquid?.marches;
+  if (!M?.rows?.length) return noData();
+  const gapOf = x => (x.bin == null || x.fund == null ? null : x.fund - x.bin);
+  const by = { vol: x => -x.vol, fund: x => -(x.fund7 ?? x.fund ?? 0), gap: x => -Math.abs(gapOf(x) ?? 0), chg7: x => -(x.chg7 ?? -1e9) }[state.v.hlSort] || (x => -x.vol);
+  const list = [...M.rows].sort((a, b) => by(a) - by(b));
+  const hot = M.rows.filter(x => (x.fund7 ?? x.fund) > 0.03).map(x => x.sym);
+  const cold = M.rows.filter(x => (x.fund7 ?? x.fund) < -0.01).map(x => x.sym);
+  const big = M.rows.filter(x => gapOf(x) != null && Math.abs(gapOf(x)) >= 0.02).sort((a, b) => Math.abs(gapOf(b)) - Math.abs(gapOf(a))).slice(0, 3);
+  const pct1 = v => (v == null ? '<span class="muted">—</span>' : spc(v, 1));
+  const oiHist = sym => M.history?.[sym]?.map(h => [h[0], h[1]]);
+  return [
+    hero('Argent engagé à levier sur Hyperliquid', mUsd(M.totalOi), `${fmt(M.count)} cryptos · ${mUsd(M.totalVol)} échangés en 24 h`),
+    hot.length ? note(`Funding élevé sur 7 jours (beaucoup de paris sur la hausse, qui coûtent cher à garder) : ${hot.map(esc).join(', ')}.`, 'warn-inline') : '',
+    cold.length ? note(`Funding négatif sur 7 jours (beaucoup de paris sur la baisse) : ${cold.map(esc).join(', ')}.`) : '',
+    big.length ? note(`Plus gros écarts avec Binance : ${big.map(x => `${esc(x.sym)} (${gapOf(x) > 0 ? 'plus optimiste' : 'plus pessimiste'} sur Hyperliquid)`).join(', ')}.`) : '',
+    `<div class="wrap flat"><table class="static t-after t-hl"><thead><tr><th class="l">Crypto</th><th>Prix<small>24 h</small></th><th>7 jours</th><th>Volume 24 h</th><th>Ouvert<small>sur 7 jours</small></th><th>Funding / 8 h<small>moyenne 7 jours</small></th><th>Binance / 8 h<small>Bybit</small></th></tr></thead><tbody>${
+      list.map(x => {
+        const oi7 = oiChange(oiHist(x.sym));
+        return `<tr><td class="l">${esc(x.sym)}<small>levier max ${x.lev ?? '—'}${x.cap ? ' · plafond atteint' : ''}</small></td>
+          <td class="num">${px(x.price)} $<small>${pct1(x.chg24)}</small></td>
+          <td class="num">${pct1(x.chg7)}</td>
+          <td class="num">${mUsd(x.vol)}</td>
+          <td class="num">${mUsd(x.oi)}<small>${oi7 == null ? '—' : spc(oi7, 0)}</small></td>
+          <td class="num">${f8(x.fund)}<small>${x.fund7 == null ? '—' : f8(x.fund7)}</small></td>
+          <td class="num">${f8(x.bin, false)}<small>${x.byb == null ? '—' : f8(x.byb, false)}</small></td></tr>`;
+      }).join('')}</tbody></table></div>`,
+    note(`Funding en rouge : au-dessus de +0,03 % par 8 h, beaucoup d'acheteurs à levier. En vert : négatif, beaucoup de vendeurs à levier. « Plafond atteint » : Hyperliquid n'accepte plus de nouvelles positions sur cette crypto. La variation de l'argent ouvert sur 7 jours apparaîtra quand on aura 7 jours de photos.`),
+    `<h3 class="t-h3">Est-ce que ça prédit le prix ?</h3>
+    <div class="t-imp"><span class="k">Non, d'après nos tests</span>
+      <p><b>Ce qu'on a testé</b>Sur BTC, ETH, SOL et HYPE, de 2023 à 2026 : le funding, la variation de l'argent ouvert sur 7 jours et les grosses journées de liquidations. On a regardé le prix 7 jours plus tard.</p>
+      <p><b>Résultat</b>Aucune de ces données ne donne un sens fiable. Quand un résultat avait l'air bon sur 2023-2024, il s'inversait sur 2025-2026.</p>
+      <p><b>À quoi ça sert quand même</b>Voir où le levier s'accumule, ce que coûte de garder une position (funding élevé = cher pour les acheteurs), et repérer une crypto où les traders d'Hyperliquid ne pensent pas comme ceux de Binance.</p>
+    </div>`,
+    note(`Source : Hyperliquid (marchés et funding prévu sur Hyperliquid, Binance et Bybit). Mis à jour ${ago(state.outils.generatedAt)}.`),
   ].join('');
 }
 

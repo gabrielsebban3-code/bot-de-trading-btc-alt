@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agendaEvents, agendaFr, altSeason, DAY, mergePoints, realCoins, signals, sma, sortTop, tallyText, toDaily, verdict } from '../js/marche-lib.js';
+import { agendaEvents, agendaFr, altSeason, capChange24h, DAY, mergePoints, realCoins, seasonText as seasonTextOf, signals, sma, sortTop, tallyText, toDaily, verdict } from '../js/marche-lib.js';
 
 const T0 = Date.parse('2026-01-01T00:00:00Z');
 const D0 = T0 / DAY;
@@ -138,6 +138,32 @@ test('altSeason : part des 50 plus grosses qui battent BTC sur 30 jours, sans BT
   assert.deepEqual([btcSeason.value, btcSeason.dir, btcSeason.label], [25, -1, 'Saison du Bitcoin']);
   assert.equal(altSeason(alts), null); // sans BTC
   assert.equal(altSeason([coin('BTC', 0.1), ...alts.slice(0, 9)]), null); // trop peu d'altcoins
+});
+
+test('altSeason : quand tout baisse, « battre BTC » n\'est pas une saison ; 90 jours d\'OKX si assez de cryptos', () => {
+  const coin = (symbol, change30d) => ({ id: symbol.toLowerCase(), symbol, name: symbol, change30d });
+  const crash = [coin('BTC', -0.39), ...Array.from({ length: 12 }, (_, i) => coin(`A${i}`, i < 10 ? -0.3 : -0.5))];
+  const s = altSeason(crash);
+  assert.deepEqual([s.value, s.dir, s.label, s.days], [83, 0, 'Les altcoins baissent moins que BTC', 30]);
+  assert.ok(s.altMedian < 0);
+  const fmtPct = v => `${(v * 100).toFixed(0)} %`;
+  assert.match(seasonTextOf(s, fmtPct), /ce n'est pas une vraie saison des altcoins/);
+  const btcDown = altSeason([coin('BTC', -0.1), ...Array.from({ length: 12 }, (_, i) => coin(`B${i}`, i < 2 ? 0 : -0.3))]);
+  assert.deepEqual([btcDown.dir, btcDown.label], [0, 'BTC baisse moins que les altcoins']);
+  // 90 jours : utilisés seulement si au moins 30 altcoins ont une valeur.
+  const many = [coin('BTC', -0.39), ...Array.from({ length: 40 }, (_, i) => coin(`C${i}`, -0.3))];
+  const long = new Map([['BTC', 0.1], ...many.slice(1).map((c, i) => [c.symbol, i < 35 ? 0.4 : 0])]);
+  const s90 = altSeason(many, 50, long);
+  assert.deepEqual([s90.days, s90.value, s90.dir, s90.label], [90, 88, 1, 'Saison des altcoins']);
+  assert.equal(altSeason(many, 50, new Map([['BTC', 0.1], ['C0', 0.5]])).days, 30);
+});
+
+test('capChange24h : variation de la capitalisation totale recalculée à partir des cryptos', () => {
+  const list = [{ mcap: 110, change24h: 0.1 }, { mcap: 90, change24h: -0.1 }, { mcap: 50, change24h: 0 }];
+  assert.ok(Math.abs(capChange24h(list) - (250 / 250 - 1)) < 1e-12);
+  assert.ok(Math.abs(capChange24h([{ mcap: 106, change24h: 0.06 }, { mcap: 10, change24h: 0 }]) - (116 / 110 - 1)) < 1e-12);
+  assert.equal(capChange24h([{ mcap: 10, change24h: null }, { mcap: 100, change24h: null }]), null); // trop peu de données
+  assert.equal(capChange24h([]), null);
 });
 
 test('agendaEvents : annonces américaines fortes et décisions de taux, puis moyennes en discret, en français, triées', () => {

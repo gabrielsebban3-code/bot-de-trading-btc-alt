@@ -1,5 +1,5 @@
 // Point d'entrée : navigation, chargement des données, watchlist et ticker.
-import { ago, esc, fmt, pct, price } from './format.js';
+import { esc, fmt, pct, price } from './format.js';
 import { initProjects, renderProject } from './projects.js';
 import { initSetups, setupsUnavailable } from './setups.js';
 import { renderSetup } from './trade.js';
@@ -17,6 +17,7 @@ import { renderScanner } from './scanner.js';
 import { onTier } from './premium.js';
 import { inviteFromHash } from './invite.js';
 import { renderAcademie } from './academie.js';
+import { watchFreshness } from './fresh.js';
 
 const $ = id => document.getElementById(id);
 const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'compte'];
@@ -155,13 +156,8 @@ async function load() {
   setFeed(setups, news, projects);
   refreshAccount([...new Set([...known.assets.keys(), ...known.projects.keys()])].sort());
   ticker();
-  const latest = [projects, setups, news].map(d => d?.generatedAt).filter(Boolean).sort().at(-1);
-  if (latest) {
-    // Données de plus de 2 h : la mise à jour automatique a raté, on le dit au lieu de laisser croire que c'est frais.
-    const late = Date.now() - new Date(latest) > 2 * 3_600_000;
-    $('updated').textContent = late ? `Données en retard : dernière mise à jour ${ago(latest)}` : `Données mises à jour ${ago(latest)}`;
-    $('updated').classList.toggle('late', late);
-  }
+  // Bandeau « Le site a du retard » si setups, marché ou actu sont trop vieux (et « mis à jour il y a… » en haut).
+  watchFreshness({ setups: setups?.generatedAt, marche: marche?.generatedAt, news: news?.generatedAt, projects: projects?.generatedAt });
   route();
 
   const brent = setups?.assets.find(a => a.symbol === 'BZ');
