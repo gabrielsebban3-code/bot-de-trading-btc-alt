@@ -229,7 +229,7 @@ export function renderProject(id) {
         </div></div>
       </div>
     </div>
-    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Fais tes propres recherches avant tout investissement.</div>`;
+    <div class="nfa">⚠ Ceci n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi. Fais tes propres recherches avant d'investir.</div>`;
   const canvas = document.getElementById('rev-chart');
   if (canvas) revenueChart(canvas, p.series, p.seriesStart);
 }
