@@ -229,7 +229,7 @@ out.inflation = {
   for (const y of [2018, 2019, 2020]) pages.push(await get(`https://www.federalreserve.gov/monetarypolicy/fomchistorical${y}.htm`));
   const dates = new Set();
   for (const p of pages.filter(Boolean)) for (const [, d] of p.matchAll(/monetary(20\d{6})a\.htm/g)) dates.add(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`);
-  const fomc = [...dates].filter(d => d >= '2018-01-01' && d <= new Date().toISOString().slice(0, 10)).sort();
+  const fomc = [...dates].filter(d => !['2019-10-11', '2020-08-27', '2025-08-22', '2020-03-23', '2020-03-31'].includes(d)).filter(d => d >= '2018-01-01' && d <= new Date().toISOString().slice(0, 10)).sort();
   console.log('FOMC', fomc.length, fomc.join(' '));
   // fenêtre : de 13 h à 17 h heure de New York (17 h-21 h ou 18 h-22 h UTC selon l'heure d'été) ; on prend l'heure d'été US approximative
   const isDst = d => { const m = Number(d.slice(5, 7)); return m > 3 && m < 11 || (m === 3 && Number(d.slice(8)) > 10) || (m === 11 && Number(d.slice(8)) < 4); };
@@ -264,6 +264,29 @@ out.inflation = {
   const t = await get('https://alfred.stlouisfed.org/series/downloaddata?seid=CPIAUCSL'); // peut échouer, sans grave
   const t2 = await get('https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date_mode=all');
   out.cpiVintageProbe = { a: t ? t.slice(0, 200) : null, b: t2 ? t2.slice(0, 300) : null };
+}
+
+// 9) Cas précis : CPI du 13/09/2022 et du 10/11/2022 (8 h 30 NY = 12 h 30 UTC l'été, 13 h 30 l'hiver), lundi 5 août 2024 (yen).
+{
+  const cases = { cpi_2022_09_13: '2022-09-13T12:30:00Z', cpi_2022_11_10: '2022-11-10T13:30:00Z', cpi_2022_06_10: '2022-06-10T12:30:00Z', yen_2024_08_05: '2024-08-04T00:00:00Z' };
+  out.cases = {};
+  for (const [k, t0] of Object.entries(cases)) {
+    const t = Date.parse(t0);
+    const h = await coinbaseHourly(t - 3600e3 * 2, t + 3600e3 * 60); await sleep(300);
+    const i0 = h.findIndex(c => c.ts >= t); if (i0 < 0) continue;
+    const o = h[i0].open, c4 = h[Math.min(i0 + 3, h.length - 1)].close, c24 = h[Math.min(i0 + 23, h.length - 1)].close;
+    const lo = Math.min(...h.slice(i0, i0 + 48).map(c => c.low)), hi = Math.max(...h.slice(i0, i0 + 48).map(c => c.high));
+    out.cases[k] = { open: o, after4h: c4, after24h: c24, low48h: lo, high48h: hi };
+  }
+  const jpy = await fred('DEXJPUS');
+  out.cases.usdjpy = { '2024-07-10': at(jpy, '2024-07-10'), '2024-07-31': at(jpy, '2024-07-31'), '2024-08-05': at(jpy, '2024-08-05'), last: last(jpy) };
+  out.cases.nasdaq2024 = { '2024-07-10': at(S.NASDAQCOM, '2024-07-10'), '2024-08-05': at(S.NASDAQCOM, '2024-08-05') };
+  out.cases.btc2024 = { '2024-07-29': at(btc, '2024-07-29'), '2024-08-04': at(btc, '2024-08-04'), '2024-08-05': at(btc, '2024-08-05') };
+  out.cases.dgs10hist = { '2020-08-04': at(S.DGS10, '2020-08-04'), '2023-10-19': at(S.DGS10, '2023-10-19'), max2026: [...S.DGS10].filter(([d]) => d >= '2026').reduce((a, b) => (b[1] > a[1] ? b : a)) };
+  out.cases.dfii = { '2021-08-04': at(S.DFII10, '2021-08-04'), min: [...S.DFII10].reduce((a, b) => (b[1] < a[1] ? b : a)), last: last(S.DFII10) };
+  out.cases.dollarExt = { max: [...S.DTWEXBGS].filter(([d]) => d >= '2020').reduce((a, b) => (b[1] > a[1] ? b : a)), min2026: [...S.DTWEXBGS].filter(([d]) => d >= '2025').reduce((a, b) => (b[1] < a[1] ? b : a)) };
+  out.cases.cpiMonthly = [...S.CPIAUCSL].slice(-14);
+  out.cases.coreMonthly = [...S.CPILFESL].slice(-14);
 }
 
 console.log('MACRO_LAB_JSON_START');
