@@ -202,6 +202,7 @@ for (const s of SYMS) {
   for (const k of KEYS) Z[k] = IND[k].cat ? raw[k] : zones(raw[k]);
   // Cibles (le futur, jamais utilisé pour classer) : objectif avant stop en « jours d'agitation », et prix dans la Fourchette.
   const T = { o7L: [], o7S: [], o30L: [], o30S: [], in7: [], in30: [] };
+  const X = { 7: new Array(N).fill(null), 30: new Array(N).fill(null) };
   for (let i = 0; i < N; i++) {
     const v = vm[i];
     if (v == null || i + 30 >= N) { for (const k in T) T[k].push(null); continue; }
@@ -218,8 +219,10 @@ for (const s of SYMS) {
     T.o30L.push(hit(30, 4, 2, true)); T.o30S.push(hit(30, 4, 2, false));
     T.in7.push(+(Math.abs(Math.log(C[i + 7] / C[i])) <= v * Math.sqrt(7 / 365)));
     T.in30.push(+(Math.abs(Math.log(C[i + 30] / C[i])) <= v * Math.sqrt(30 / 365)));
+    X[7][i] = Math.abs(Math.log(C[i + 7] / C[i])) / (v * Math.sqrt(7 / 365));
+    X[30][i] = Math.abs(Math.log(C[i + 30] / C[i])) / (v * Math.sqrt(30 / 365));
   }
-  ROWS.push({ s, d0, N, Z, T });
+  ROWS.push({ s, d0, N, Z, T, X });
   const cov = KEYS.map(k => { const f = Z[k].findIndex(x => x != null); return `${k} ${f < 0 ? '—' : iso((d0 + f) * D)}`; }).join(' · ');
   log(`ZONES|${s}|premier jour classé : ${cov}`);
 }
@@ -288,7 +291,7 @@ function search(ks, shift, report) {
       tried.push({ sel });
       if (!sel) continue;
       const keep = gVa >= GAIN_VA && addVa >= ADD_VA;
-      const rec = { ks, zv, t, a, b, keep };
+      const rec = { ks, zv, t, a, b, keep, fam: t >= 4 ? 'f' : 'o' };
       if (keep) found.push(rec);
       if (report) report.push(rec);
     }
@@ -299,10 +302,10 @@ const PAIRS = []; for (let i = 0; i < KEYS.length; i++) for (let j = i + 1; j < 
 const SINGLES = KEYS.filter(k => !IND[k].cat).map(k => [k]).concat([['tend']]);
 const pct = v => `${(v * 100).toFixed(1)} %`;
 function runAll(shift, report) {
-  let s1 = 0, s2 = 0, sel1 = 0, sel2 = 0;
-  for (const ks of SINGLES) { const r = search(ks, shift, report?.s); s1 += r.found.length; sel1 += r.nSel; }
-  for (const ks of PAIRS) { const r = search(ks, shift, report?.p); s2 += r.found.length; sel2 += r.nSel; }
-  return { s1, s2, sel1, sel2 };
+  let s1 = 0, s2 = 0, sel1 = 0, sel2 = 0, p2o = 0, p2f = 0, s1o = 0, s1f = 0;
+  for (const ks of SINGLES) { const r = search(ks, shift, report?.s); s1 += r.found.length; sel1 += r.nSel; s1o += r.found.filter(x => x.fam === 'o').length; s1f += r.found.filter(x => x.fam === 'f').length; }
+  for (const ks of PAIRS) { const r = search(ks, shift, report?.p); s2 += r.found.length; sel2 += r.nSel; p2o += r.found.filter(x => x.fam === 'o').length; p2f += r.found.filter(x => x.fam === 'f').length; }
+  return { s1, s2, sel1, sel2, p2o, p2f, s1o, s1f };
 }
 const REP = { s: [], p: [] };
 const REAL = runAll(0, REP);
@@ -323,6 +326,47 @@ const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(
 const n1 = nulls.map(x => x.s1), n2 = nulls.map(x => x.s2);
 log(`HASARD|seuls confirmés : vrai ${REAL.s1}, hasard moyenne ${(n1.reduce((a, b) => a + b, 0) / n1.length).toFixed(1)}, 95e centile ${q(n1, 0.95)}, hasard ≥ vrai ${n1.filter(x => x >= REAL.s1).length} %`);
 log(`HASARD|couples confirmés : vrai ${REAL.s2}, hasard moyenne ${(n2.reduce((a, b) => a + b, 0) / n2.length).toFixed(1)}, 95e centile ${q(n2, 0.95)}, hasard ≥ vrai ${n2.filter(x => x >= REAL.s2).length} %`);
+
+for (const [k, lab] of [['s1o', 'seuls, objectif avant stop'], ['s1f', 'seuls, Fourchette'], ['p2o', 'couples, objectif avant stop'], ['p2f', 'couples, Fourchette']]) {
+  const a = nulls.map(x => x[k]);
+  log(`HASARD|${lab} : vrai ${REAL[k]}, hasard moyenne ${(a.reduce((x, y) => x + y, 0) / a.length).toFixed(1)}, 95e centile ${q(a, 0.95)}, hasard ≥ vrai ${a.filter(x => x >= REAL[k]).length} %`);
+}
+// Fourchette ajustée : pour chaque groupe de jours (zone d'un ou deux indicateurs), on cherche sur l'entraînement
+// de combien élargir / resserrer la fourchette pour qu'elle contienne le prix 68 % du temps, puis on regarde sur la
+// vérification si le prix y reste vraiment 68 % du temps, comparé à la fourchette d'aujourd'hui (non ajustée).
+{
+  const SPL = dayOf(Date.UTC(2022, 0, 1));
+  const GROUPS = [['agit'], ['peur'], ['fund'], ['elan'], ['tend'], ['agit', 'peur'], ['agit', 'fund'], ['peur', 'fund'], ['agit', 'tend']];
+  for (const coins of [SYMS, ['BTC'], ['ETH']]) for (const h of [7, 30]) for (const g of GROUPS) {
+    const pts = [[], []]; // [x = |mouvement| / largeur annoncée, groupe]
+    for (const r of ROWS.filter(r => coins.includes(r.s))) {
+      const C = COIN[r.s];
+      for (let i = 0; i < r.N; i++) {
+        const zz = g.map(k => r.Z[k][i]); if (zz.some(z => z == null)) continue;
+        const y = r.X?.[h]?.[i]; if (y == null) continue;
+        pts[r.d0 + i < SPL ? 0 : 1].push([y, zz.reduce((a, z) => a * 3 + z, 0)]);
+      }
+    }
+    if (pts[0].length < 500 || pts[1].length < 500) continue;
+    const kOf = arr => { const v = arr.map(p => p[0]).sort((a, b) => a - b); return v[Math.floor(0.683 * (v.length - 1))]; };
+    const k0 = kOf(pts[0]);
+    const cells = g.length === 1 ? 3 : 9, out = [];
+    let err1 = 0, err0 = 0, errG = 0, nn = 0;
+    for (let c = 0; c < cells; c++) {
+      const tr = pts[0].filter(p => p[1] === c), va = pts[1].filter(p => p[1] === c);
+      if (tr.length < 150 || va.length < 150) continue;
+      const kg = kOf(tr);
+      const ins = (arr, k) => arr.filter(p => p[0] <= k).length / arr.length * 100;
+      const a1 = ins(va, 1), a0 = ins(va, k0), ag = ins(va, kg);
+      err1 += Math.abs(a1 - 68.3) * va.length; err0 += Math.abs(a0 - 68.3) * va.length; errG += Math.abs(ag - 68.3) * va.length; nn += va.length;
+      const nm = g.length === 1 ? zname(g[0], c) : `${zname(g[0], Math.floor(c / 3))} + ${zname(g[1], c % 3)}`;
+      out.push(`${nm} : site ${a1.toFixed(0)} % · ajustée ×${(kg / k0).toFixed(2)} ${ag.toFixed(0)} % (${va.length} j)`);
+    }
+    if (!nn) continue;
+    log(`FOURCHETTE|${coins.length > 2 ? '9 cryptos' : coins[0]} ${h} j|${g.map(k => IND[k].label).join(' × ')}|écart moyen à 68 % sur la vérification : site ${(err1 / nn).toFixed(1)} pts · réglage unique ${(err0 / nn).toFixed(1)} · ajusté par zone ${(errG / nn).toFixed(1)}|${out.join(' | ')}`);
+  }
+}
+if (process.env.SKIP_SETUPS) { log('FIN'); process.exit(0); }
 
 // Pour chaque trouvaille, combien de fois une case aussi bonne apparaît-elle sur données décalées ? (même couple, même cible)
 for (const r of REP.p.filter(r => r.keep).concat(REP.s.filter(r => r.keep))) {

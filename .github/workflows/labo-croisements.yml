@@ -44,4 +44,5 @@ jobs:
           head -c 300 lab-data/hl-liq.json; echo
           node scripts/lab/okx-fetch.mjs lab-data/okx.json || echo "okx KO"
       - name: Labo 10
+        env: { SKIP_SETUPS: "1" }
         run: node scripts/lab/lab10.mjs lab-data
