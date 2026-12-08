@@ -125,6 +125,21 @@ export const ZONES = {
       price: 'Les gros investisseurs achètent : ça soutient le prix tant que ça dure.',
       use: 'Bon signe pour une tendance haussière. Une seule grosse semaine ne suffit pas : regarde si ça continue.' },
   ],
+  // Fourchette probable (js/fourchette-lib.js) : l'agitation du jour comparée aux 365 jours d'avant seulement.
+  fourchette: [
+    { id: 'calme', name: 'Marché calme', range: "parmi les 20 % des jours les plus calmes de l'année passée",
+      means: "Le prix bouge beaucoup moins que d'habitude depuis quelques semaines.",
+      price: "Sur une semaine, le calme dure souvent. Sur un mois, non : le prix finit souvent par bouger autant que d'habitude, et il sort alors de la fourchette. Le sens de ce mouvement, lui, reste imprévisible.",
+      use: "Ne te fie pas à la fourchette à 30 jours : elle est trop étroite. Place tes stops en pensant à un mouvement normal, pas au calme actuel." },
+    { id: 'normal', name: 'Agitation habituelle', range: 'entre les deux',
+      means: 'Le prix bouge à peu près comme d\'habitude.',
+      price: 'La fourchette est fiable : le prix y a fini environ 7 fois sur 10.',
+      use: 'Sers-toi de la fourchette pour juger si un objectif est réaliste ou si un stop est trop serré.' },
+    { id: 'agite', name: 'Marché agité', range: "parmi les 20 % des jours les plus agités de l'année passée",
+      means: "Le prix bouge beaucoup plus que d'habitude : grosses bougies, forts écarts d'un jour à l'autre.",
+      price: "La fourchette est large. Sur notre historique, le prix y est resté plus souvent que d'habitude, car l'agitation finit en général par se calmer, mais pas à chaque période. Des chutes ou des envolées brutales restent plus probables que d'habitude.",
+      use: 'Réduis la taille de tes positions : un même stop en % est touché plus facilement quand le marché est agité.' },
+  ],
 };
 
 // Zone du Fear & Greed, avec les mêmes bornes que l'onglet Marché.

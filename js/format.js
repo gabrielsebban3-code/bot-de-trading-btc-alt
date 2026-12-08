@@ -16,11 +16,12 @@ export function money(n) {
   return `${fmt(n, 0)} $`;
 }
 
-// Prix : 2 décimales au-dessus de 1 $, sinon 4 chiffres significatifs (0,0000123 $ ne devient pas « 0,0000 »).
+// Prix : 0 décimale au-dessus de 1 000 $, 2 au-dessus de 1 $, 4 au-dessus de 0,01 $, sinon 4 chiffres significatifs.
 export function price(n) {
   if (n === null || n === undefined || !Number.isFinite(n)) return '—';
   const a = Math.abs(n);
-  return fmt(n, a >= 1000 ? 0 : a >= 1 ? 2 : a > 0 ? Math.min(10, 3 - Math.floor(Math.log10(a))) : 2);
+  // Sous 0,01 $ : 4 chiffres significatifs (0,00001230), sinon un petit prix s'afficherait « 0,0000 ».
+  return fmt(n, a >= 1000 ? 0 : a >= 1 ? 2 : a >= 0.01 ? 4 : a > 0 ? Math.min(10, 3 - Math.floor(Math.log10(a))) : 2);
 }
 
 // Variation en % colorée. `ratio` = true quand la valeur est une fraction (0,12 = +12 %).
