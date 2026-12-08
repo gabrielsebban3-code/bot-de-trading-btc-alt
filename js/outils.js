@@ -5,6 +5,7 @@ import { ago, esc, fmt, money, price } from './format.js';
 import { drawPanes } from './chart.js';
 import { averageEntry, compound, convert, dca, dcaProjection, num, percentile, riskReward, streaks } from './outils-lib.js';
 import { afterStats, annualFunding, changeOver, flowSummary, rankOf, rolling } from './outils-data.js';
+import { hitChance } from './objectif-lib.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 
@@ -19,7 +20,7 @@ const DEFAULTS = {
   rate: '2', months: '36', monthly: '0', goal: '50000',
   buys: JSON.stringify([['100000', '1000'], ['90000', '1000'], ['80000', '1000']]), now: '85000', avgTarget: '87000',
   convAmount: '1', convFrom: 'BTC', convTo: 'EUR',
-  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol',
+  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol', hz: '30',
 };
 
 const F = {
@@ -55,6 +56,7 @@ const F = {
   lsAsset: { label: 'Actif', choice: [['btc', 'BTC'], ['eth', 'ETH']] },
   hlAsset: { label: 'Crypto', choice: [['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL'], ['HYPE', 'HYPE']] },
   hlSort: { label: 'Trier par', choice: [['vol', 'Volume'], ['fund', 'Funding'], ['gap', 'Écart avec Binance'], ['chg7', 'Prix sur 7 jours']] },
+  hz: { label: 'Temps laissé au trade', choice: [['7', '7 jours'], ['30', '30 jours']] },
   bgKind: { label: 'Bougie', choice: [['m', 'Du mois'], ['w', 'De la semaine']], sub: ['bougie mensuelle', 'du lundi au dimanche'] },
 };
 
@@ -156,6 +158,8 @@ const TOOLS = [
     ] },
   { id: 'bougie', cat: 'proba', name: 'Bougie du mois', calc: bougieTool, method: bougieMethod, mode: 'bgKind', fields: () => ['lsAsset'],
     intro: () => `Où en est la bougie ${state.v.bgKind === 'w' ? 'de la semaine' : 'du mois'}, et ce qu'ont fait ensuite ${state.v.bgKind === 'w' ? 'les semaines passées qui en étaient' : 'les mois passés qui en étaient'} au même point : le plus haut sera-t-il dépassé ? Le plus bas cassé ? Jusqu'où le prix va-t-il en général ?` },
+  { id: 'objectif', cat: 'proba', name: 'Objectif avant le stop ?', calc: objectifTool, method: objectifMethod, fields: () => ['lsAsset', 'entry', 'stop', 'target', 'fee', 'hz'],
+    intro: () => "Pour un trade que tu prépares : la chance que le prix touche ton objectif avant ton stop. Mesuré sur tout l'historique du prix, en tenant compte de l'agitation du marché en ce moment." },
   { id: 'fourchette', cat: 'proba', name: 'Fourchette probable', calc: fourchetteTool, method: fourchetteMethod, fields: () => ['lsAsset'],
     intro: () => "Jusqu'où le prix peut aller dans 7 jours et dans 30 jours, d'après la façon dont il bouge en ce moment. L'outil dit de combien le prix peut bouger, jamais dans quel sens." },
 ];
@@ -802,6 +806,71 @@ function bougieMethod() {
     [`Les ${r.similar.n} plus proches`, `On garde les ${r.similar.n} ${W.units} dont les trois écarts ressemblent le plus à ceux d'aujourd'hui, puis on compte ce qui leur est arrivé ensuite : plus haut dépassé, plus bas cassé, bougie verte ou rouge, plus forte hausse et plus forte baisse.`],
     ['La fourchette du graphique', 'Pour chaque jour qui reste, on classe les prix de ces cas (rapportés au prix actuel) du plus bas au plus haut : la courbe du bas laisse 1 cas sur 10 en dessous, celle du haut 1 cas sur 10 au-dessus.'],
     ['Le test', `On refait tout ça pour chaque ${W.unit} depuis 2016 en ne regardant que le passé de ce moment-là, puis on compare les % annoncés avec ce qui est arrivé. C'est le cadre « Est-ce que ça marche ? ».`],
+  ];
+}
+
+// Objectif avant le stop ? Tableau préparé chaque heure par le script de données (js/objectif-lib.js).
+function objectifTool() {
+  const a = state.v.lsAsset;
+  const T = state.outils?.objectif?.[a];
+  const vol = state.outils?.fourchette?.[a]?.vol;
+  if (!T || !vol) return noData();
+  const v = vals(['entry', 'stop', 'target', 'fee']);
+  const hz = Number(state.v.hz);
+  if (!(v.entry > 0 && v.stop > 0 && v.target > 0)) return missing();
+  const side = v.target > v.entry && v.stop < v.entry ? 'long' : v.target < v.entry && v.stop > v.entry ? 'short' : null;
+  if (!side) return note("L'objectif et le stop doivent être de chaque côté du prix d'entrée : objectif au-dessus et stop en dessous pour un achat, l'inverse pour une vente.", 'warn-inline');
+  const sym = a.toUpperCase();
+  const sd = vol / 100 / Math.sqrt(365); // mouvement typique d'une journée (fraction)
+  const tg = Math.abs(v.target / v.entry - 1) * 100, st = Math.abs(v.stop / v.entry - 1) * 100;
+  const dA = Math.abs(Math.log(v.target / v.entry)) / sd, dB = Math.abs(Math.log(v.stop / v.entry)) / sd;
+  const p = hitChance(T, hz, side, dA, dB);
+  const fee = v.fee ?? 0;
+  const per100 = (pt, ps, g) => 100 * (pt / 100 * g - ps / 100 * st - 2 * fee) / st;
+  const res = per100(p.target, p.stop, tg);
+  const times = x => `${fmt(Math.round(x / 10), 0)} fois sur 10`;
+  const money100 = x => `<span class="${x >= 0 ? 'up' : 'down'}">${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 0)} $</span>`;
+  const word = side === 'long' ? 'Achat' : 'Vente';
+  // Même stop, objectifs à 1, 2, 3, 5 et 8 fois la distance du stop : la chance baisse quand l'objectif s'éloigne.
+  const ladder = [1, 2, 3, 5, 8].map(k => {
+    const move = (side === 'long' ? 1 : -1) * st * k / 100;
+    const x = move > -1 ? hitChance(T, hz, side, Math.abs(Math.log(1 + move)) / sd, dB) : null;
+    return x && { k, pt: x.target, ps: x.stop, res: per100(x.target, x.stop, st * k), out: x.outside };
+  }).filter(Boolean);
+  return [
+    hero(`${word} ${sym} : objectif touché avant le stop`, times(p.target), `Le stop d'abord : ${times(p.stop)}. Ni l'un ni l'autre en ${hz} jours : ${times(p.none)}.`),
+    rows([
+      ['Objectif', `${side === 'long' ? '+' : '−'}${fmt(tg, 1)} % · ${fmt(dA, 1)} journée${dA >= 2 ? 's' : ''} d'agitation`],
+      ['Stop', `${side === 'long' ? '−' : '+'}${fmt(st, 1)} % · ${fmt(dB, 1)} journée${dB >= 2 ? 's' : ''} d'agitation`],
+      ['Résultat moyen pour 100 $ risqués', `${money100(res)} par trade, frais compris`],
+    ]),
+    p.outside ? note("Ton objectif ou ton stop est très loin (ou très près) par rapport à l'agitation actuelle : le chiffre est moins précis.", 'warn-inline') : '',
+    note(`« Journée d'agitation » : le mouvement typique du ${sym} en une journée en ce moment, soit ${fmt(sd * 100, 1)} %. Un stop à moins d'une journée d'agitation est souvent touché par le simple bruit du marché.`),
+    `<h3 class="t-h3">Ce que ça implique</h3>
+    <div class="t-imp"><span class="k">Plus l'objectif est loin, moins il est touché</span>
+      <p><b>Ce que ça veut dire</b>Un gros ratio gain / risque ne rend pas un trade meilleur à lui seul : la chance de toucher l'objectif baisse à peu près autant que le gain monte.</p>
+      <p><b>Ce que disent nos chiffres</b>${res >= 5 ? `Sur l'historique, un trade comme celui-ci a rapporté ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. C'est peu : sans vraie raison d'entrer (un setup), ne compte pas dessus.` : res <= -5 ? `Sur l'historique, un trade comme celui-ci a perdu ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. Il faut une vraie raison d'entrer (un setup) pour faire mieux.` : "Pris au hasard d'un jour à l'autre, un trade comme celui-ci ne rapporte presque rien en moyenne. Ce qui fait gagner, c'est le moment d'entrée (un setup), pas le placement du stop et de l'objectif."}</p>
+      <p><b>Comment t'en servir</b>Vérifie qu'un objectif n'est pas irréaliste pour le temps que tu lui laisses, et que ton stop n'est pas dans le bruit d'une seule journée.</p></div>
+    <div class="t-sub">Même stop, objectif plus ou moins loin (${hz} jours, ${word.toLowerCase()} ${sym})</div>
+    <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Objectif</th><th>Touché avant le stop</th><th>Pour 100 $ risqués</th></tr></thead><tbody>
+      ${ladder.map(l => `<tr><td class="l">${l.k} fois le stop<small>${side === 'long' ? '+' : '−'}${fmt(st * l.k, 1)} %</small></td><td class="num">${times(l.pt)}<small>stop d'abord ${times(l.ps)}</small></td><td class="num">${money100(l.res)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${note(`Frais compris (${fmt(fee, 2)} % à l'entrée et à la sortie). Un trade qui ne touche ni l'objectif ni le stop en ${hz} jours est compté à zéro.`)}`,
+    `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
+    rows([
+      ['Jours testés', `${fmt(T[hz].n, 0)} jours depuis ${day(T.since)}, données Bitstamp`],
+      ['Écart entre les deux moitiés', `${fmt(T[hz].gap, 1)} point${T[hz].gap >= 2 ? 's' : ''} de % en moyenne`],
+    ]),
+    note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. Mis à jour ${ago(state.outils.generatedAt)}.`),
+  ].join('');
+}
+function objectifMethod() {
+  return [
+    ["L'agitation du moment", "On mesure de combien le prix bouge en une journée en ce moment (même calcul que la Fourchette probable : un mélange des 30, 90 et 365 derniers jours)."],
+    ['Les distances', "Ton objectif et ton stop sont convertis en « journées d'agitation ». Un stop à 2 % quand le prix bouge de 2 % par jour est à 1 journée d'agitation."],
+    ["L'historique", "Pour chaque jour depuis 2013 (2018 pour l'ETH), on place un objectif et un stop aux mêmes distances, puis on suit les plus hauts et plus bas des jours suivants : objectif d'abord, stop d'abord, ou ni l'un ni l'autre dans le temps laissé."],
+    ['Le résultat', "On compte la part de chaque issue sur tous ces jours. Le résultat moyen part de là : gain si l'objectif est touché, perte si c'est le stop, zéro sinon, moins les frais."],
+    ['Ce que ça ne dit pas', "Le jour d'entrée est pris au hasard. Un bon setup peut faire mieux que ces chiffres : c'est justement ce qu'il doit prouver."],
   ];
 }
 

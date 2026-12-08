@@ -10,6 +10,7 @@ import { mergeFlows, parseFarside } from '../js/outils-data.js';
 import { mergePoints } from '../js/marche-lib.js';
 import { candleStats } from '../js/bougie-lib.js';
 import { rangeStats } from '../js/fourchette-lib.js';
+import { hitTable } from '../js/objectif-lib.js';
 import { liquidationSummary, positionsOf } from '../js/liquidations-lib.js';
 import { addSnapshot, allPositions, groupBook, grosSummary, marketRows } from '../js/hyperliquid-lib.js';
 
@@ -128,12 +129,13 @@ async function bitstamp(pair, from) {
 }
 
 // Bougie du mois et de la semaine en cours, comparée aux bougies passées (js/bougie-lib.js).
-// Les mêmes bougies servent à la « Fourchette probable » (js/fourchette-lib.js).
+// Les mêmes bougies servent à la « Fourchette probable » (js/fourchette-lib.js) et à « Objectif avant le stop ? » (js/objectif-lib.js).
 async function bougies(pair, from) {
   const candles = await bitstamp(pair, from);
   return {
     bougie: { since: candles[0][0], last: candles.at(-1)[0], m: candleStats(candles, 'm'), w: candleStats(candles, 'w') },
     fourchette: rangeStats(candles),
+    objectif: hitTable(candles),
   };
 }
 
@@ -284,6 +286,7 @@ async function main() {
     hyperliquid: { gros: hl?.gros ?? previous?.hyperliquid?.gros ?? null, marches: hlm ?? previous?.hyperliquid?.marches ?? null },
     bougie: { btc: bgBtc?.bougie ?? previous?.bougie?.btc ?? null, eth: bgEth?.bougie ?? previous?.bougie?.eth ?? null },
     fourchette: { btc: bgBtc?.fourchette ?? previous?.fourchette?.btc ?? null, eth: bgEth?.fourchette ?? previous?.fourchette?.eth ?? null },
+    objectif: { btc: bgBtc?.objectif ?? previous?.objectif?.btc ?? null, eth: bgEth?.objectif ?? previous?.objectif?.eth ?? null },
   };
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, 'outils.json'), JSON.stringify(out));
@@ -315,6 +318,8 @@ async function main() {
     const b = out.bougie[a];
     for (const k of ['m', 'w']) if (b?.[k]) console.log(`Bougie ${a} ${k} : jour ${b[k].k}/${b[k].len}, ${b[k].periods} périodes, plus haut dépassé ${b[k].similar.high?.toFixed(0)} %, plus bas ${b[k].similar.low?.toFixed(0)} %, vert ${b[k].similar.green?.toFixed(0)} %`);
     const f = out.fourchette[a];
+    const o = out.objectif[a];
+    if (o) console.log(`Objectif ${a} : ${o[30].n} jours testés, écart entre moitiés ${o[7].gap} / ${o[30].gap} points, achat obj 6 stop 2 à 30 j ${JSON.stringify(o[30].long[7 * 12 + 3])}`);
     if (f) console.log(`Fourchette ${a} : agitation ${f.vol} % (rang ${f.rank}, ${f.zone}), 7 j −${f.ranges[7].down}/+${f.ranges[7].up} %, 30 j −${f.ranges[30].down}/+${f.ranges[30].up} %, dans la fourchette 30 j ${f.hit[30].all} % (${f.hit[30].h1} / ${f.hit[30].h2}), zones ${JSON.stringify(f.zones)}`);
   }
   // Sur une branche de test, une copie allégée part dans le journal pour les aperçus (bêta) : le total de chaque jour,
@@ -333,6 +338,7 @@ async function main() {
       eur: out.eur,
       bougie: out.bougie,
       fourchette: out.fourchette,
+      objectif: out.objectif,
       liquidations: out.liquidations,
       hyperliquid: out.hyperliquid,
     };
