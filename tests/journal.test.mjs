@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { updateJournal, journalStats, openRisk, ORPHAN_MS } from '../js/journal-lib.js';
+import { updateJournal, journalStats, netR, openRisk, readerR, ORPHAN_MS } from '../js/journal-lib.js';
 
 const H = 3_600_000;
 const sig = (o = {}) => ({ id: 'BTC-range20-long-1', symbol: 'BTC', dir: 'long', detector: 'range20', status: 'confirmé', time: 1000 * H, confirmedAt: 1001 * H, entry: 100, sl: 97, sz: 1.2, score: 0.6, outcome: 'open', r: null, at: null, tpHit: null, ...o });
@@ -29,7 +29,8 @@ test('le résultat est recopié, les chiffres d\'entrée ne bougent jamais', () 
   j = updateJournal(j, [sig({ entry: 101, outcome: 'sl', r: -1, at: 1050 * H })], {}, 1200 * H, 'autre');
   assert.equal(j.entries[0].r, 3.5);
   assert.equal(j.entries[0].entry, 100);
-  assert.deepEqual(journalStats(j), { start: 900 * H, signals: 1, open: 0, done: 1, wins: 1, total: 4.2, orphans: 0 });
+  // Trade noté sans frais (avant le 8 décembre 2026) : 3,5 R − 0,03 R de frais (0,1 % de 100 $ pour un stop à 3 $), × 1,2.
+  assert.deepEqual(journalStats(j), { start: 900 * H, signals: 1, open: 0, done: 1, wins: 1, total: 4.16, reader: null, missed: 0, orphans: 0 });
 });
 
 test('un trade ouvert que les nouvelles règles ne retrouvent plus est mis de côté, hors bilan', () => {
@@ -46,7 +47,7 @@ test('le journal n\'est jamais vidé quand un signal disparaît', () => {
   let j = updateJournal({ start: 900 * H, entries: [] }, [sig({ outcome: 'sl', r: -1, at: 1005 * H })], {}, 1002 * H, 'm');
   j = updateJournal(j, [], {}, 2000 * H, 'm');
   assert.equal(j.entries.length, 1);
-  assert.equal(journalStats(j).total, -1.2);
+  assert.equal(journalStats(j).total, -1.24, '−1 R − 0,03 R de frais, × 1,2');
 });
 
 test('risque total : les trades à moitié pris ne comptent plus, le sens est compté', () => {
@@ -55,4 +56,20 @@ test('risque total : les trades à moitié pris ne comptent plus, le sens est co
     sig({ id: 'd', dir: 'long', tpHit: true }), sig({ id: 'e', status: 'en cours' }), sig({ id: 'f', outcome: 'sl' }),
   ];
   assert.deepEqual(openRisk(live, 1), { open: 4, atRisk: 3, pct: 3.5, dirs: { long: 0, short: 3 } });
+});
+
+test('résultat du lecteur : prix affiché à la publication, taille sur sa vraie distance au stop, frais compris', () => {
+  const e = o => ({ dir: 'long', entry: 100, sl: 97, sz: 1, outcome: 'sl', r: -1, priceSeen: 100.9, ...o });
+  // Stop : la taille suit la vraie distance (3,9 $), donc la perte reste le risque prévu, plus les frais.
+  assert.equal(readerR(e()), -1.03);
+  // Moitié prise puis sortie au prix d'entrée : 2,5 R au prix du signal, 1,67 R pour qui est entré 0,90 $ plus haut.
+  assert.equal(readerR(e({ outcome: 'be', r: 2.5 })), 1.67);
+  assert.equal(readerR(e({ outcome: 'be', r: 2.45, fees: 0.05 })), 1.67, 'même calcul avec un résultat déjà net de frais');
+  assert.equal(netR(e({ outcome: 'be', r: 2.45, fees: 0.05 })), 2.45);
+  assert.equal(netR(e({ outcome: 'be', r: 2.5 })), 2.47);
+  assert.equal(readerR(e({ priceSeen: null })), null, 'prix à la publication inconnu');
+  assert.equal(readerR(e({ dir: 'short', entry: 100, sl: 103, priceSeen: 103.5 })), 'missed', 'stop déjà dépassé à la publication');
+  const j = { start: 1, entries: [e(), e({ outcome: 'be', r: 2.5, sz: 2 })] };
+  assert.deepEqual(journalStats(j).reader, { n: 2, wins: 1, total: 2.31 });
+  assert.equal(journalStats(j).total, 3.91, '−1,03 + 2,47 × 2 au prix du signal');
 });

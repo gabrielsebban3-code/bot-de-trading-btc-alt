@@ -6,7 +6,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { RECENT_DAYS, coinView, pickUniverse } from '../scripts/build-scanner.mjs';
+import { RECENT_DAYS, coinView, forSetups, pickUniverse, SETUPS_PAIRS } from '../scripts/build-scanner.mjs';
 import { setupRoutes } from './setups-fixtures.mjs';
 
 const DAY = 86_400_000;
@@ -38,7 +38,7 @@ test('scanner : tendance, prochain déclenchement et signal récent ou en jeu', 
     const t = { symbol: sym, last: data[sym].last, open24h: data[sym].open24h, volume: 1e6 };
     const c = coinView(t, bars, daily, now);
     assert.equal(c.symbol, sym);
-    assert.equal(c.tested, sym !== 'DOGE');
+    assert.equal(c.setups, true); // les 4 paires de test sont suivies par l'onglet Setups
     assert.ok(['haussière', 'baissière', 'neutre'].includes(c.trend));
     if (c.trend === 'neutre') assert.equal(c.trigger, null);
     if (c.trigger) {
@@ -64,10 +64,19 @@ test('build-scanner : fichier complet sur les réponses fictives, compressé en 
   const d = JSON.parse(text);
   // CL est une matière première (catégorie 4), BZ est écarté : seules les cryptos restent.
   assert.deepEqual(d.coins.map(c => c.symbol).sort(), ['BTC', 'DOGE', 'ETH', 'SOL']);
-  assert.deepEqual(d.tested, ['BTC', 'ETH', 'SOL']);
+  assert.deepEqual(d.setupsPairs, [...SETUPS_PAIRS]);
+  // Paires de l'onglet Setups : ni signal ni déclenchement de la méthode 4 h (elles contrediraient l'onglet Setups).
+  for (const c of d.coins) { assert.equal(c.signal, null); assert.equal(c.trigger, null); }
   assert.equal(d.rules.recentDays, RECENT_DAYS);
   assert.ok(d.detectors.range20);
   const lines = (await readFile(join(dir, 'scanner-gz.txt'), 'utf8')).trim().split('\n');
   const gz = lines.map(l => l.split(' ')[3]).join('');
   assert.equal(gunzipSync(Buffer.from(gz, 'base64')).toString(), text);
+});
+
+test('scanner : une paire de l\'onglet Setups garde sa tendance mais perd le signal 4 h, les autres gardent tout', () => {
+  const c = { symbol: 'BTC', setups: true, trend: 'haussière', trigger: { price: 1 }, signal: { dir: 'long' }, macdReady: true };
+  assert.deepEqual(forSetups(c), { ...c, trigger: null, signal: null, macdReady: false });
+  const other = { ...c, symbol: 'PEPE', setups: false };
+  assert.equal(forSetups(other), other);
 });

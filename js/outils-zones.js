@@ -18,7 +18,7 @@ export const ZONES = {
       use: 'Ne décide pas avec cet indicateur. Regarde la tendance (onglet Marché) et les Setups.' },
     { id: 'haut', name: 'Très haut', range: RANK.haut,
       means: "Beaucoup plus de comptes que d'habitude parient sur la hausse, souvent avec du levier.",
-      price: "Si le prix baisse, ces acheteurs à levier sont forcés de vendre (liquidations), ce qui peut faire chuter le prix d'un coup. Le prix a souvent du mal à continuer à monter vite.",
+      price: "Si le prix baisse, ces acheteurs à levier sont forcés de vendre (liquidations), ce qui peut faire chuter le prix d'un coup.",
       use: "Évite d'acheter en plein emballement. Si tu as déjà une position, garde un stop : c'est dans ces moments que les chutes brutales arrivent." },
   ],
   top: [
@@ -38,7 +38,7 @@ export const ZONES = {
   taker: [
     { id: 'bas', name: 'Vendeurs pressés', range: RANK.bas,
       means: "Cette semaine, ceux qui vendent tout de suite au prix du marché dominent plus que d'habitude.",
-      price: "Pression à la baisse à court terme. Mais si le prix arrête de baisser malgré ces ventes, c'est que des acheteurs patients absorbent tout : souvent le signe qu'un point bas approche.",
+      price: "Pression à la baisse à court terme. Si le prix arrête quand même de baisser, c'est que des acheteurs absorbent ces ventes.",
       use: "N'achète pas tant que le prix continue de baisser. Guette le moment où il ne baisse plus alors que les ventes continuent." },
     { id: 'normal', name: 'Équilibre', range: RANK.normal,
       means: 'Achats pressés et ventes pressées se compensent à peu près.',
@@ -52,7 +52,7 @@ export const ZONES = {
   fng: [
     { id: 'pe', name: 'Peur extrême', range: '0 à 25',
       means: 'Le marché panique : fortes baisses, prix qui bouge beaucoup, réseaux sociaux très pessimistes.',
-      price: "Beaucoup de traders y voient une occasion, car les points bas arrivent souvent dans la peur. Mais la panique peut durer des semaines et le prix peut encore baisser avant de repartir.",
+      price: "Beaucoup de traders y voient une occasion d'acheter. Mais la panique peut durer des semaines et le prix peut encore baisser.",
       use: "Mauvais moment pour vendre sous le coup de la peur. Bon moment pour acheter petit à petit (DCA) si tu vises le long terme, pas pour tout miser d'un coup." },
     { id: 'p', name: 'Peur', range: '26 à 44',
       means: 'Le marché est inquiet.',
@@ -68,7 +68,7 @@ export const ZONES = {
       use: "Suis la tendance, mais n'augmente pas ton levier parce que tout le monde est confiant." },
     { id: 'ae', name: 'Avidité extrême', range: '75 à 100',
       means: 'Euphorie : presque tout le monde est confiant, souvent après une forte hausse.',
-      price: "Les sommets arrivent souvent dans l'euphorie. En marché haussier, elle peut quand même durer, avec des replis brutaux plus fréquents.",
+      price: "Beaucoup de traders y voient un signal de prudence. En marché haussier, l'euphorie peut durer longtemps, avec des replis brutaux.",
       use: "Évite d'entrer gros maintenant. Si tu as des gains, c'est le moment de remonter tes stops ou d'en encaisser une partie." },
   ],
   oi: [
@@ -86,35 +86,35 @@ export const ZONES = {
       use: "Méfiance avant d'acheter en haut. Attends de voir de l'argent frais arriver (contrats qui remontent avec le prix)." },
     { id: 'down-down', name: 'Nettoyage du levier', range: 'contrats en baisse, prix en baisse',
       means: 'Le prix baisse et des contrats se ferment : des acheteurs à levier sortent ou se font liquider.',
-      price: "Ça arrive souvent en fin de vague de baisse : une fois le levier parti, le risque de chute en chaîne diminue.",
-      use: "Pas forcément le moment d'acheter tout de suite, mais le pire de la vague est souvent passé." },
+      price: "Le levier est en train de partir : le risque de ventes forcées en chaîne diminue.",
+      use: "Pas forcément le moment d'acheter : rien ne dit que la baisse est finie." },
     { id: 'flat', name: 'Levier stable', range: 'contrats à moins de 5 % de variation',
       means: 'Le nombre de contrats ouverts bouge peu sur la semaine.',
       price: 'Pas d\'information particulière.',
       use: 'Regarde les autres indicateurs.' },
   ],
   funding: [
-    { id: 'neg', name: 'Négatif', range: 'sous 0 %',
+    { id: 'neg', name: 'Négatif', range: 'sous −0,005 %',
       means: 'Les vendeurs à découvert paient les acheteurs : la majorité du levier parie sur la baisse.',
       price: "Si le prix monte, ces vendeurs doivent racheter, ce qui peut accélérer la hausse (squeeze).",
       use: 'Pas le moment de vendre à découvert avec tout le monde. Un retournement à la hausse peut être brutal.' },
-    { id: 'calme', name: 'Calme', range: '0 à 0,01 %',
-      means: 'Peu de déséquilibre entre acheteurs et vendeurs à levier.',
+    { id: 'calme', name: 'Normal', range: '−0,005 à +0,015 %',
+      means: "Autour du taux de base d'OKX (+0,01 % par 8 h) : peu de déséquilibre entre acheteurs et vendeurs à levier.",
       price: "Pas d'effet particulier : c'est la zone normale.",
       use: 'Rien à signaler, suis la tendance.' },
-    { id: 'charge', name: 'Chargé en longs', range: '0,01 à 0,03 %',
+    { id: 'charge', name: 'Chargé en longs', range: '+0,015 à +0,03 %',
       means: 'Les acheteurs à levier sont plus nombreux et paient pour garder leur position.',
       price: 'Normal en marché haussier. Plus ça dure, plus le marché est fragile en cas de mauvaise nouvelle.',
       use: 'Garde un stop sur tes positions acheteuses.' },
-    { id: 'tres', name: 'Très chargé', range: 'au-dessus de 0,03 %',
+    { id: 'tres', name: 'Très chargé', range: 'au-dessus de +0,03 %',
       means: 'Beaucoup de traders achètent avec du levier et paient cher pour ça.',
-      price: 'Une petite baisse peut déclencher des ventes forcées en chaîne (liquidations). Ces excès finissent souvent par une chute rapide.',
+      price: 'Une petite baisse peut déclencher des ventes forcées en chaîne (liquidations), et donc une chute rapide.',
       use: "Évite d'acheter avec du levier maintenant. Si tu es déjà long, protège tes gains." },
   ],
   etf: [
     { id: 'bas', name: 'Grosses sorties', range: RANK.bas,
       means: "Beaucoup plus d'argent que d'habitude est sorti des ETF ces 5 derniers jours de bourse.",
-      price: 'Les gros investisseurs vendent : ça pèse sur le prix. Ça arrive souvent pendant une baisse ou juste après.',
+      price: 'Les gros investisseurs vendent : ça pèse sur le prix tant que ça dure.',
       use: "Prudence avant d'acheter tant que les sorties continuent." },
     { id: 'normal', name: 'Habituel', range: RANK.normal,
       means: 'Des entrées et des sorties dans la moyenne.',
@@ -122,7 +122,7 @@ export const ZONES = {
       use: 'Regarde plutôt les séries de plusieurs jours dans le même sens.' },
     { id: 'haut', name: 'Grosses entrées', range: RANK.haut,
       means: "Beaucoup plus d'argent que d'habitude est entré dans les ETF ces 5 derniers jours de bourse.",
-      price: 'Les gros investisseurs achètent : ça soutient le prix, surtout quand ça dure plusieurs semaines. Mais ils achètent souvent après une hausse, pas avant.',
+      price: 'Les gros investisseurs achètent : ça soutient le prix tant que ça dure.',
       use: 'Bon signe pour une tendance haussière. Une seule grosse semaine ne suffit pas : regarde si ça continue.' },
   ],
   // Fourchette probable (js/fourchette-lib.js) : l'agitation du jour comparée aux 365 jours d'avant seulement.
@@ -144,7 +144,9 @@ export const ZONES = {
 
 // Zone du Fear & Greed, avec les mêmes bornes que l'onglet Marché.
 export const fngZone = v => (v <= 25 ? 'pe' : v < 45 ? 'p' : v <= 55 ? 'n' : v < 75 ? 'a' : 'ae');
-// Zone du funding BTC (moyenne du jour, en % par 8 h).
-export const fundingZone = v => (v < 0 ? 'neg' : v < 0.01 ? 'calme' : v < 0.03 ? 'charge' : 'tres');
+// Zone du funding (en % par 8 h), la même partout sur le site. Le taux de base d'OKX est +0,01 % par 8 h : la zone
+// normale l'entoure, et une valeur à peine sous zéro (−0,0001 %) n'est pas « négative » pour autant.
+export const FUNDING = { neg: -0.005, normal: 0.015, tres: 0.03 };
+export const fundingZone = v => (v < FUNDING.neg ? 'neg' : v < FUNDING.normal ? 'calme' : v < FUNDING.tres ? 'charge' : 'tres');
 // Zone de l'open interest : variation sur 7 jours des contrats ouverts et du prix, en %.
 export const oiZone = (oiCh, priceCh) => (Math.abs(oiCh) < 5 ? 'flat' : `${oiCh > 0 ? 'up' : 'down'}-${priceCh >= 0 ? 'up' : 'down'}`);

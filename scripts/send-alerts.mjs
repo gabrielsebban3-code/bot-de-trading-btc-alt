@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Envoie sur Discord les nouveaux setups confirmés et les nouvelles news critiques, chaque matin un résumé et le dimanche soir un bilan de la semaine.
-// Usage : DISCORD_WEBHOOK_URL=… node scripts/send-alerts.mjs --data _site/data --previous previous [--site https://…/] [--dry-run]
+// Usage : DISCORD_WEBHOOK_URL=… node scripts/send-alerts.mjs --data _site/data --previous previous [--state discord/alerts.json] [--site https://…/] [--dry-run]
 // Lancé par GitHub Actions après chaque mise à jour des données, seulement sur la branche publiée.
 // Au premier passage avec le lien, un message de bienvenue montre que le branchement marche ; alerts.json retient qu'il est parti.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pickAlerts, toDiscord, welcome } from './lib/alerts.mjs';
+import { dirname, join } from 'node:path';
+import { markAlertSent, mergeAlertState, pickAlerts, toDiscord, welcome } from './lib/alerts.mjs';
 import { buildDigest, digestDue } from './lib/digest.mjs';
 import { buildWeekly, logWeek, weeklyDue } from './lib/weekly.mjs';
 import { agendaAlert, agendaEvents, dueAgenda, markSent, todayAgenda } from './lib/agenda.mjs';
@@ -22,11 +22,17 @@ const now = Number(args.now) || Date.now(); // --now : heure imposée, pour les 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // L'état est republié à chaque passage, même sans lien : la bienvenue ne part qu'une fois.
-const state = (await read(join(previous, 'alerts.json'))) || {};
+// --state : copie gardée dans le cache de GitHub Actions, à jour même quand la mise en ligne du site a raté.
+const statePath = args.state || null;
+const state = mergeAlertState(statePath ? await read(statePath) : null, await read(join(previous, 'alerts.json')));
 async function save() {
   if (!state.connected) return;
   await mkdir(data, { recursive: true });
   await writeFile(join(data, 'alerts.json'), JSON.stringify(state));
+  if (statePath && !dry) {
+    await mkdir(dirname(statePath), { recursive: true });
+    await writeFile(statePath, JSON.stringify(state));
+  }
 }
 await save();
 
@@ -69,9 +75,13 @@ const [setups, news, prevSetups, prevNews, marche] = await Promise.all([
 ]);
 // Agenda économique de l'onglet Marché (absent tant que l'onglet ne le publie pas).
 const events = agendaEvents(marche);
-const alerts = pickAlerts({ setups, news, prevSetups, prevNews, now });
+const alerts = pickAlerts({ setups, news, prevSetups, prevNews, sent: state.sent, now });
 console.log(`${alerts.length} alerte(s) à envoyer.`);
-for (const alert of alerts) await post(toDiscord(alert, args.site || ''));
+let sentNow = 0;
+for (const alert of alerts) {
+  if (await post(toDiscord(alert, args.site || ''))) { state.sent = markAlertSent(state.sent, alert, now); sentNow++; }
+}
+if (state.sent || sentNow) { state.sent = markAlertSent(state.sent, null, now); await save(); }
 
 // Annonce économique dans moins de 30 min : une alerte, une seule fois.
 if (state.connected || dry) {

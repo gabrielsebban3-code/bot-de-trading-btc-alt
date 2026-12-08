@@ -4,7 +4,8 @@
 import { ago, esc, fmt, money, price } from './format.js';
 import { drawPanes } from './chart.js';
 import { averageEntry, compound, convert, dca, dcaProjection, num, percentile, riskReward, streaks } from './outils-lib.js';
-import { afterStats, annualFunding, changeOver, flowSummary, rankOf, rolling } from './outils-data.js';
+import { afterStats, annualFunding, changeOver, flowSummary, pastRanks, rankOf, rolling } from './outils-data.js';
+import { sourceLate, sourceTime } from './fresh-lib.js';
 import { hitChance } from './objectif-lib.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
@@ -12,12 +13,14 @@ import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 const $ = id => document.getElementById(id);
 const KEY = 'dinexo-outils';
 
-// Gagnants 32 % et gain moyen 5,8R : bilan du backtest des Setups (102 trades, +122 %), 1 % risqué par trade.
+// Valeurs de départ prudentes, d'après l'onglet Setups (décembre 2026) : 38 % de gagnants, environ 4 signaux par mois,
+// gain moyen d'un gagnant 2,7R pour retrouver l'estimation prudente (+0,4R par trade, environ +20 % par an).
+// Le rejoué sur 12 mois donne 4,2R par gagnant, mais ces réglages ont été choisis en connaissant cette période.
 const DEFAULTS = {
   capital: '10000', risk: '1', entry: '85000', stop: '83000', target: '95000', fee: '0.05',
-  winrate: '32', winR: '5.8', trades: '30',
-  asset: 'btc', dcaMode: 'past', amount: '100', every: '7', since: '730', years: '5', drift: '1', spotFee: '0.1',
-  rate: '2', months: '36', monthly: '0', goal: '50000',
+  winrate: '38', winR: '2.7', trades: '50',
+  asset: 'btc', dcaMode: 'past', amount: '100', every: '7', since: '730', years: '5', drift: '0.5', spotFee: '0.1',
+  rate: '1.5', months: '36', monthly: '0', goal: '50000',
   buys: JSON.stringify([['100000', '1000'], ['90000', '1000'], ['80000', '1000']]), now: '85000', avgTarget: '87000',
   convAmount: '1', convFrom: 'BTC', convTo: 'EUR',
   etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol', hz: '30',
@@ -31,9 +34,9 @@ const F = {
   target: { label: 'Objectif', unit: '$' },
   fee: { label: 'Frais par côté', unit: '%', hint: 'OKX perpétuels : 0,05 % (taker), 0,02 % (maker)' },
   spotFee: { label: 'Frais par achat', unit: '%', hint: 'OKX comptant : 0,1 %' },
-  winrate: { label: 'Trades gagnants', unit: '%', hint: 'Setups : 32 % (2 trades sur 3 finissent au stop)' },
-  winR: { label: "Gain moyen d'un gagnant", unit: 'R', hint: '1R = la somme risquée. Setups : 5,8R' },
-  trades: { label: 'Nombre de trades', unit: 'trades', hint: 'Setups : environ 30 par an' },
+  winrate: { label: 'Trades gagnants', unit: '%', hint: 'Setups : 38 % (6 trades sur 10 finissent au stop)' },
+  winR: { label: "Gain moyen d'un gagnant", unit: 'R', hint: '1R = la somme risquée. Setups, estimation prudente : 2,7R (le rejoué sur 12 mois dit 4,2R, sûrement trop beau)' },
+  trades: { label: 'Nombre de trades', unit: 'trades', hint: 'Setups : environ 4 signaux par mois, soit 50 par an' },
   asset: { label: 'Actif', choice: [['btc', 'BTC'], ['eth', 'ETH'], ['sol', 'SOL']] },
   dcaMode: { label: 'Mode', choice: [['past', 'Rejouer le passé'], ['future', "Projeter l'avenir"]], sub: ["vrais prix d'OKX", 'de 1 à 20 ans'] },
   amount: { label: 'Montant de chaque achat', unit: '$' },
@@ -41,7 +44,7 @@ const F = {
   since: { label: 'Depuis', choice: [['182', '6 mois'], ['365', '1 an'], ['730', '2 ans'], ['1095', '3 ans'], ['1460', '4 ans']] },
   years: { label: 'Pendant', choice: [['1', '1 an'], ['3', '3 ans'], ['5', '5 ans'], ['10', '10 ans'], ['20', '20 ans']] },
   drift: { label: 'Hypothèse', choice: [['1', 'Comme le passé'], ['0.5', 'Moitié moins de hausse'], ['0', 'Aucune hausse']] },
-  rate: { label: 'Gain moyen par mois', unit: '%', hint: 'Setups en backtest : environ +1,9 % par mois' },
+  rate: { label: 'Gain moyen par mois', unit: '%', hint: 'Setups, estimation prudente : environ +1,5 % par mois (+20 % par an), sans garantie' },
   months: { label: 'Durée', unit: 'mois' },
   monthly: { label: 'Ajout chaque mois', unit: '$' },
   goal: { label: 'Objectif de capital', unit: '$', optional: true },
@@ -70,7 +73,7 @@ const TOOLS = [
   { id: 'compose', cat: 'sim', name: 'Intérêts composés', calc: compose, fields: () => ['capital', 'rate', 'months', 'monthly', 'goal'],
     intro: () => 'Ce que devient le compte si les gains restent investis chaque mois, et quand un objectif serait atteint.' },
   { id: 'series', cat: 'sim', name: 'Séries de pertes', calc: series, fields: () => ['winrate', 'winR', 'risk', 'trades'],
-    intro: () => "Avec une stratégie qui gagne 1 trade sur 3, il y aura forcément des périodes où rien ne marche. Cet outil te dit à l'avance combien de pertes d'affilée et quelle baisse du compte sont normales, pour ne pas paniquer et changer de méthode au mauvais moment.",
+    intro: () => "Avec une stratégie qui gagne un peu plus d'1 trade sur 3, il y aura forcément des périodes où rien ne marche. Cet outil te dit à l'avance combien de pertes d'affilée et quelle baisse du compte sont normales, pour ne pas paniquer et changer de méthode au mauvais moment.",
     how: [
       'Le simulateur joue 2 000 fois ta série de trades en tirant chaque trade au hasard : gagné 32 fois sur 100, perdu sinon.',
       'Un trade perdu coûte ton risque (1 % du compte). Un trade gagné rapporte le gain moyen (5,8 fois le risque).',
@@ -91,14 +94,14 @@ const TOOLS = [
       'Les chiffres arrivent après la clôture de la bourse américaine : ceux du jour sont là le lendemain matin, heure de Paris.',
     ] },
   { id: 'funding', cat: 'data', name: 'Funding des perpétuels', calc: fundingTool, fields: () => [],
-    intro: () => "Le funding, c'est ce que les acheteurs et les vendeurs de contrats perpétuels se versent toutes les 8 heures pour garder le prix collé au comptant. Il montre de quel côté penchent les traders à levier.",
+    intro: () => "Le funding, c'est ce que les acheteurs et les vendeurs de contrats perpétuels se versent, en général toutes les 8 heures, pour garder le prix collé au comptant. Il montre de quel côté penchent les traders à levier. Certains contrats paient toutes les 4 heures : leur taux est ramené à 8 h pour comparer.",
     how: [
       'Positif : les longs paient les shorts, beaucoup de traders parient sur la hausse.',
       'Négatif : les shorts paient les longs, beaucoup parient sur la baisse.',
-      "Normal : autour de +0,01 % par 8 h. Au-delà de +0,05 %, le marché est très chargé en longs et une baisse peut les liquider en chaîne. Très négatif : même risque dans l'autre sens (squeeze).",
+      "Normal : entre −0,005 % et +0,015 % par 8 h (le taux de base d'OKX est +0,01 %). Au-delà de +0,03 %, le marché est très chargé en longs et une baisse peut les liquider en chaîne. Très négatif : même risque dans l'autre sens (squeeze).",
     ] },
   { id: 'longshort', cat: 'data', name: 'Long / short', calc: longShortTool, fields: () => ['lsAsset'],
-    intro: () => 'Le nombre de comptes en position longue pour un compte en short sur les contrats OKX. Les petits traders ont souvent tort aux extrêmes : un ratio très haut est plutôt un signal de prudence.',
+    intro: () => "Le nombre de comptes en position longue pour un compte en short sur les contrats OKX. On dit souvent que les petits traders ont tort aux extrêmes : regarde plus bas ce qu'a vraiment fait le prix ensuite.",
     how: [
       'Ratio 2 : deux comptes en long pour un en short. Ratio 1 : autant des deux côtés.',
       "Le ratio compte des comptes, pas des montants : un gros trader pèse autant qu'un petit.",
@@ -117,7 +120,7 @@ const TOOLS = [
       '50 % : autant d\'achats pressés que de ventes pressées. Au-dessus : les acheteurs poussent. En dessous : les vendeurs poussent.',
       "Un trader pressé accepte le prix affiché au lieu d'attendre : c'est lui qui fait bouger le prix.",
       'On regarde la moyenne sur 7 jours : un seul jour ne veut pas dire grand-chose.',
-      "Le plus utile : quand la pression et le prix ne vont pas dans le même sens (achats forts mais prix qui stagne), c'est souvent le signe d'un retournement.",
+      "Le plus utile : quand la pression et le prix ne vont pas dans le même sens (achats forts mais prix qui stagne), certains y voient le signe d'un retournement. Rien de prouvé : regarde les chiffres plus bas.",
     ] },
   { id: 'peur', cat: 'data', name: 'Peur et avidité', calc: fngTool, fields: () => [],
     intro: () => "Un indice de 0 à 100 qui mesure l'humeur du marché crypto (Fear & Greed d'alternative.me) : 0 = panique, 100 = euphorie. Il mélange les mouvements du prix, les volumes, les réseaux sociaux et la part du bitcoin.",
@@ -127,7 +130,7 @@ const TOOLS = [
       "Il suit surtout le prix : il dit où en est l'humeur, pas où va le prix demain.",
     ] },
   { id: 'liq', cat: 'data', name: 'Liquidations', calc: liqTool, fields: () => ['lsAsset'],
-    intro: () => "Les prix où des positions à levier seraient fermées de force (liquidées). Ce sont les vrais prix de liquidation, pas une estimation : sur Hyperliquid, chaque compte est public. On lit les positions d'environ 1 400 comptes : les plus gros, les plus gagnants et les plus actifs de la semaine.",
+    intro: () => "Les prix où des positions à levier seraient fermées de force (liquidées). Ce sont les prix de liquidation du moment, lus compte par compte (sur Hyperliquid, chaque compte est public) : ils bougent quand le compte ajoute ou retire de l'argent, ou quand ses autres positions gagnent ou perdent. On lit les positions d'environ 1 400 comptes : les plus gros, les plus gagnants et les plus actifs de la semaine.",
     how: [
       'Barre rouge, sous le prix : des acheteurs à levier (longs) liquidés si le prix descend jusque-là. Leur fermeture forcée vend, ce qui peut accélérer la baisse.',
       'Barre verte, au-dessus du prix : des vendeurs à levier (shorts) liquidés si le prix monte jusque-là. Leur fermeture forcée achète, ce qui peut accélérer la hausse.',
@@ -198,6 +201,12 @@ const dur = m => (m < 12 ? `${m} mois` : `${fmt(Math.floor(m / 12))} an${m >= 24
 const rows = list => `<dl>${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const hero = (k, v, sub = '') => `<div class="t-hero"><span class="k">${k}</span><b class="num">${v}</b>${sub ? `<span class="s">${sub}</span>` : ''}</div>`;
 const note = (txt, cls = '') => `<p class="t-note ${cls}">${txt}</p>`;
+// « Mis à jour il y a 12 min. », ou un avertissement visible quand la source ne répond plus depuis plus de 3 h :
+// les anciens chiffres restent affichés, mais avec leur vraie date.
+function updated(key, file = state.outils) {
+  const late = sourceLate(file, key);
+  return late ? `<b class="down">⚠ ${late}</b>` : `Mis à jour ${ago(sourceTime(file, key))}.`;
+}
 const missing = () => '<div class="empty">Remplis les champs avec des nombres pour voir le résultat.</div>';
 const noData = () => '<div class="empty">Ces données ne sont pas encore disponibles : elles sont mises à jour automatiquement toutes les heures.</div>';
 
@@ -524,7 +533,7 @@ function etfTool() {
     chart([{ name: 'Flux du jour', bars: true, pts: shown.map(d => [d[0], d[1]]) }], { title: 'Flux quotidiens', y: mus, x: day, dates: true }),
     `<div class="t-sub">Par émetteur, 20 derniers jours de bourse</div><div class="wrap flat"><table class="static"><thead><tr><th class="l">ETF</th><th>Dernier jour</th><th>20 jours</th></tr></thead><tbody>${
       s.byIssuer.slice(0, 8).map(i => `<tr><td class="l">${esc(i.name)}</td><td class="num">${smus(i.last)}</td><td class="num">${smus(i.d20)}</td></tr>`).join('')}</tbody></table></div>`,
-    note(`Source : farside.co.uk, en millions de dollars. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Source : farside.co.uk, en millions de dollars. ${updated(`etf_${state.v.etfAsset}`)}`),
     implies(ZONES.etf, byRank(rolling(etf.days.map(d => [d[0], d[1] * 5]), 5)), state.v.etfAsset, `${etf.days.length} jours de bourse`),
   ].join('');
 }
@@ -534,11 +543,11 @@ function fundingTool() {
   const list = state.outils?.funding;
   if (!list?.length) return noData();
   const sorted = [...list].sort((a, b) => b.okx - a.okx);
-  const f4 = v => (v == null ? '<span class="muted">—</span>' : `<span class="${v > 0.03 ? 'down' : v < -0.01 ? 'up' : ''}">${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), 4)} %</span>`);
+  const f4 = v => (v == null ? '<span class="muted">—</span>' : `<span class="${fundingZone(v) === 'tres' ? 'down' : fundingZone(v) === 'neg' ? 'up' : ''}">${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), 4)} %</span>`);
   const p4 = v => `${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), 4)} %`;
   // Valeur du milieu (médiane) : un seul actif extrême ne fausse pas la lecture, contrairement à une moyenne.
   const mid = percentile(sorted.map(f => f.okx).reverse(), 50);
-  const mood = mid > 0.03 ? 'Les traders sont très chargés en longs' : mid > 0.005 ? 'Les traders penchent un peu vers la hausse' : mid < -0.01 ? 'Les traders sont chargés en shorts' : 'Le levier est calme';
+  const mood = { tres: 'Les traders sont très chargés en longs', charge: 'Les traders penchent vers la hausse', neg: 'Les traders penchent vers la baisse', calme: 'Le levier est normal' }[fundingZone(mid)];
   const majors = ['BTC', 'ETH'].map(s => list.find(f => f.sym === s)).filter(Boolean).map(f => `${f.sym} ${p4(f.okx)}`).join(', ');
   const extremes = sorted.filter(f => Math.abs(f.okx) >= 0.05);
   const them = extremes.length > 1 ? 'ces actifs' : 'cet actif';
@@ -548,7 +557,7 @@ function fundingTool() {
     extremes.length ? note(`Hors norme : ${extremes.map(f => `${esc(f.sym)} ${p4(f.okx)}`).join(', ')}, ${why}.`, 'warn-inline') : '',
     `<div class="wrap flat"><table class="static"><thead><tr><th class="l">Actif</th><th>OKX / 8 h</th><th>Hyperliquid / 8 h</th><th>Sur un an</th></tr></thead><tbody>${
       sorted.map(f => `<tr><td class="l">${esc(f.sym)}</td><td class="num">${f4(f.okx)}</td><td class="num">${f4(f.hyperliquid)}</td><td class="num">${spc(annualFunding(f.okx), 1)}</td></tr>`).join('')}</tbody></table></div>`,
-    note(`En rouge : funding élevé, beaucoup de longs à levier (risque de chute en chaîne). En vert : funding négatif, beaucoup de shorts (risque de squeeze à la hausse). « Sur un an » : ce que toucherait un short gardé un an à ce taux. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`En rouge : funding élevé, beaucoup de longs à levier (risque de chute en chaîne). En vert : funding négatif, beaucoup de shorts (risque de squeeze à la hausse). « Sur un an » : ce que toucherait un short gardé un an à ce taux. ${updated('funding')}`),
     btcFunding(),
   ].join('');
 }
@@ -575,7 +584,7 @@ function longShortTool() {
   const sorted = pts.map(p => p[1]).sort((a, b) => a - b);
   const rank = sorted.filter(v => v <= last).length / sorted.length * 100;
   const read = rank > 85 ? "Très haut par rapport aux derniers mois : beaucoup d'optimisme, prudence sur les achats."
-    : rank < 15 ? 'Très bas par rapport aux derniers mois : beaucoup de pessimisme, souvent proche d\'un rebond.' : "Dans sa zone habituelle : pas d'excès.";
+    : rank < 15 ? 'Très bas par rapport aux derniers mois : beaucoup de pessimisme chez les petits comptes.' : "Dans sa zone habituelle : pas d'excès.";
   return [
     hero(`Ratio long / short ${state.v.lsAsset.toUpperCase()} sur OKX`, fmt(last, 2), `${fmt(longPct, 0)} % des comptes sont en long, ${fmt(100 - longPct, 0)} % en short`),
     rows([
@@ -583,20 +592,15 @@ function longShortTool() {
       ['Le plus haut / le plus bas', `${fmt(sorted.at(-1), 2)} / ${fmt(sorted[0], 2)}`],
     ]),
     chart([{ name: 'Ratio long / short', cls: 'c-main', pts }], { title: 'Comptes en long pour un compte en short', y: y => fmt(y, 2), x: day, dates: true, ref: 1 }),
-    note(`${read} Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`${read} ${updated(`longShort_${state.v.lsAsset}`)}`),
     implies(ZONES.longshort, byRank(pts), state.v.lsAsset, `${pts.length} jours de données OKX`),
   ].join('');
 }
 
-// Une zone par jour, selon le rang de sa valeur dans tout l'historique.
+// Une zone par jour, selon le rang de sa valeur parmi les jours d'avant seulement (sans regarder l'avenir).
 function byRank(pts) {
-  const sorted = pts.map(p => p[1]).sort((a, b) => a - b);
-  const rank = v => {
-    let lo = 0, hi = sorted.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] <= v) lo = m + 1; else hi = m; }
-    return lo / sorted.length * 100;
-  };
-  return { pts, zoneOf: v => rankZone(rank(v)) };
+  const ranks = pastRanks(pts);
+  return { pts, zoneOf: (v, d) => rankZone(ranks.get(d) ?? null) };
 }
 
 // Gros traders
@@ -622,7 +626,7 @@ function topTool() {
     gap ? note(gap) : '',
     chart([{ name: 'Gros traders', cls: 'c-main', pts }, crowd.length && { name: 'Foule', cls: 'c-alt', pts: crowd.filter(p => p[0] >= pts[0][0]) }].filter(Boolean),
       { title: 'Long pour 1 short : gros traders (argent) et foule (comptes)', y: y => fmt(y, 2), x: day, dates: true, ref: 1 }),
-    note(`Source : OKX, contrats perpétuels ${a.toUpperCase()}-USDT. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Source : OKX, contrats perpétuels ${a.toUpperCase()}-USDT. ${updated(`topTraders_${a}`)}`),
     implies(ZONES.top, byRank(pts), a, `${pts.length} jours de données OKX`),
   ].join('');
 }
@@ -650,7 +654,7 @@ function takerTool() {
     diverge ? note(diverge, 'warn-inline') : '',
     chart([{ name: 'Du jour', cls: 'c-paid', pts }, { name: 'Moyenne 7 jours', cls: 'c-main', pts: avg }],
       { title: 'Part des achats pressés dans le volume', y: y => `${fmt(y, 1)} %`, x: day, dates: true, ref: 50 }),
-    note(`Source : OKX, volume des ordres « au marché » sur tous les contrats ${a.toUpperCase()}. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Source : OKX, volume des ordres « au marché » sur tous les contrats ${a.toUpperCase()}. ${updated(`taker_${a}`)}`),
     implies(ZONES.taker, byRank(avg), a, `${avg.length} jours de données OKX`),
   ].join('');
 }
@@ -673,7 +677,7 @@ function fngTool() {
       ['Sur un an', `de ${fmt(Math.min(...shown.map(p => p[1])), 0)} à ${fmt(Math.max(...shown.map(p => p[1])), 0)}`],
     ]),
     chart([{ name: 'Peur et avidité', cls: 'c-main', pts: shown }], { title: 'Indice sur un an (0 = panique, 100 = euphorie)', y: y => fmt(y, 0), x: day, dates: true, ref: 50 }),
-    note(`Source : alternative.me. Mis à jour ${ago(state.marche.generatedAt)}.`),
+    note(`Source : alternative.me. ${updated('fng', state.marche)}`),
     implies(ZONES.fng, { pts, zoneOf: fngZone }, 'btc', `${pts.length} jours d'indice`),
   ].join('');
 }
@@ -700,7 +704,7 @@ function oiTool() {
     ]),
     record ? note(record.trim(), 'warn-inline') : '',
     chart([{ name: 'Open interest', cls: 'c-main', pts }], { title: 'Contrats ouverts, en dollars', y: usdAxis, x: day, dates: true }),
-    note(`Source : OKX. Mis à jour ${ago(state.marche.generatedAt)}.`),
+    note(`Source : OKX. ${updated('oi', state.marche)}`),
     implies(ZONES.oi, { pts: days, zoneOf: z => z }, 'btc', `${pts.length} jours de données OKX`),
   ].join('');
 }
@@ -789,7 +793,7 @@ function bougieTool() {
       <p><b>Pourquoi cette différence</b>Les % sur le plus haut et le plus bas viennent surtout de la distance à parcourir et du temps qui reste. Exemple : loin sous l'ouverture à quelques jours de la fin, finir en bougie verte demande une très forte hausse, c'est donc rare. L'outil dit jusqu'où le prix va d'habitude, pas où il va.</p>
       <p><b>Comment t'en servir</b>Pour placer tes niveaux : un objectif dans la fourchette habituelle est plus réaliste qu'un objectif au-delà. Si le plus bas a de grandes chances d'être cassé, un stop placé juste en dessous a de grandes chances d'être touché : mets-le plus loin ou réduis la taille de la position.</p>
     </div>` : '',
-    note(`Source : bougies quotidiennes de Bitstamp (heure UTC). Mis à jour ${ago(state.outils.generatedAt)}. Le passé ne garantit pas l'avenir.`),
+    note(`Source : bougies quotidiennes de Bitstamp (heure UTC). ${updated(`bougie_${state.v.lsAsset}`)} Le passé ne garantit pas l'avenir.`),
   ].join('');
 }
 
@@ -881,7 +885,7 @@ function objectifTool() {
       ['Jours testés', `${fmt(T[hz].n, 0)} jours depuis ${day(T.since)}, données Bitstamp`],
       ['Test sur des années jamais vues', `${times(T[hz].test.said)} annoncé, ${times(T[hz].test.real)} arrivé`],
     ]),
-    note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. Le test : on construit l'outil avec les prix d'avant ${day(T[hz].test.mid)} seulement, puis on compare, pour des trades courants (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop), la chance annoncée et ce qui s'est vraiment passé ensuite. ${k < 0.99 ? `L'outil y a été un peu trop optimiste : les chiffres affichés plus haut sont déjà baissés d'autant. ` : ''}Achats et ventes sont comptés ensemble : sinon la forte hausse passée du prix rendrait les achats trop optimistes. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. Le test : on construit l'outil avec les prix d'avant ${day(T[hz].test.mid)} seulement, puis on compare, pour des trades courants (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop), la chance annoncée et ce qui s'est vraiment passé ensuite. ${k < 0.99 ? `L'outil y a été un peu trop optimiste : les chiffres affichés plus haut sont déjà baissés d'autant. ` : ''}Achats et ventes sont comptés ensemble : sinon la forte hausse passée du prix rendrait les achats trop optimistes. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. ${updated(`bougie_${state.v.lsAsset}`)}`),
   ].join('');
 }
 function objectifMethod() {
@@ -943,7 +947,7 @@ function fourchetteTool() {
       ['Fini dans la fourchette à 7 jours', `${pc(H[7].all, 0)} des jours (${pc(H[7].h1, 0)} avant ${day(H[7].mid)}, ${pc(H[7].h2, 0)} après)`],
       ['Fini dans la fourchette à 30 jours', `${pc(H[30].all, 0)} des jours (${pc(H[30].h1, 0)} avant ${day(H[30].mid)}, ${pc(H[30].h2, 0)} après)`],
     ]),
-    note(`On a refait le calcul pour chacun des ${fmt(H[30].n, 0)} jours depuis ${day(H[30].from)}, avec seulement les prix connus ce jour-là, puis regardé où était le prix 7 et 30 jours plus tard. En théorie, il devrait finir dans la fourchette 68 fois sur 100 : c'est à peu près ce qu'on trouve, sur chaque moitié de l'historique. On a aussi essayé l'indice de volatilité tiré des options (DVOL de Deribit) : il ne fait pas mieux. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`On a refait le calcul pour chacun des ${fmt(H[30].n, 0)} jours depuis ${day(H[30].from)}, avec seulement les prix connus ce jour-là, puis regardé où était le prix 7 et 30 jours plus tard. En théorie, il devrait finir dans la fourchette 68 fois sur 100 : c'est à peu près ce qu'on trouve, sur chaque moitié de l'historique. On a aussi essayé l'indice de volatilité tiré des options (DVOL de Deribit) : il ne fait pas mieux. ${updated(`bougie_${state.v.lsAsset}`)}`),
   ].join('');
 }
 function fourchetteMethod() {
@@ -1006,7 +1010,7 @@ function liqTool() {
       <p><b>Ce qui est sûr</b>Si le prix atteint une grosse zone, des positions seront fermées de force, et ces ventes ou achats forcés peuvent accélérer le mouvement. La carte dit où ça arriverait, pas si le prix ira.</p>
       <p><b>Limite</b>On ne voit que Hyperliquid. Binance et OKX pèsent beaucoup plus lourd et ne publient pas les positions de leurs clients.</p>
     </div>`,
-    note(`Source : Hyperliquid (positions publiques de ${fmt(L.accounts)} comptes du classement : les plus gros et les plus actifs de la semaine). Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Source : Hyperliquid (positions publiques de ${fmt(L.accounts)} comptes du classement : les plus gros et les plus actifs de la semaine). ${updated('liquidations')}`),
   ].join('');
 }
 
@@ -1052,7 +1056,7 @@ function hlGrosTool() {
       <p><b>En attendant</b>Sers-t'en pour voir de quel côté penche l'argent des gros, pas comme un signal d'achat ou de vente.</p>
       <p><b>Limite</b>On ne voit que Hyperliquid, et une partie de ses comptes.${seen}</p>
     </div>`,
-    note(`Source : Hyperliquid (positions publiques de ${fmt(G.counts?.all ?? 0)} comptes du classement, coffres exclus). Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Source : Hyperliquid (positions publiques de ${fmt(G.counts?.all ?? 0)} comptes du classement, coffres exclus). ${updated('gros')}`),
   ].join('');
 }
 
@@ -1092,7 +1096,7 @@ function hlMarchesTool() {
       <p><b>Résultat</b>Aucune de ces données ne donne un sens fiable. Quand un résultat avait l'air bon sur 2023-2024, il s'inversait sur 2025-2026.</p>
       <p><b>À quoi ça sert quand même</b>Voir où le levier s'accumule, ce que coûte de garder une position (funding élevé = cher pour les acheteurs), et repérer une crypto où les traders d'Hyperliquid ne pensent pas comme ceux de Binance.</p>
     </div>`,
-    note(`Source : Hyperliquid (marchés et funding prévu sur Hyperliquid, Binance et Bybit). Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Source : Hyperliquid (marchés et funding prévu sur Hyperliquid, Binance et Bybit). ${updated('marches')}`),
   ].join('');
 }
 

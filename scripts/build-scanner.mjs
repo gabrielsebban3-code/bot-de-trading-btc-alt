@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Scanner Dinexo (onglet Scanner, Premium) : la méthode des Setups appliquée aux cryptos les plus échangées sur OKX.
+// Scanner Dinexo (onglet Scanner, Premium) : la méthode d'origine des Setups (bougies 4 h, MODES.classic), plus simple
+// que celle de l'onglet Setups (bougies 1 h, score, risque selon l'agitation), appliquée aux cryptos les plus échangées sur OKX.
 // Pour chaque perpétuel USDT : tendance journalière, prix qui déclencherait le prochain signal, signaux des 3 derniers jours
-// et trade encore en jeu. Seules BTC, ETH et SOL ont été testées sur 3 ans : pour les autres, c'est une piste à vérifier.
+// et trade encore en jeu. Cette méthode 4 h n'a pas été validée sur ces cryptos : c'est une piste à vérifier.
+// Les paires de l'onglet Setups n'ont pas de signal ici : deux méthodes différentes sur la même paire se contrediraient.
 // Usage : node scripts/build-scanner.mjs [--out data] [--marche data/marche.json,ancien/marche.json] [--top 80]
 // Lancé toutes les heures par GitHub Actions (.github/workflows/deploy.yml).
 
@@ -18,8 +20,8 @@ const TOP = Number(args.top) || 80;
 const OKX = 'https://www.okx.com/api/v5';
 const DAY = 86_400_000;
 export const RECENT_DAYS = 3; // un signal reste dans « Signaux récents » 3 jours
-// Paires suivies par l'onglet Setups (méthode testée sur 3 ans) et marchés qui ne sont pas des cryptos.
-const TESTED = new Set(['BTC', 'ETH', 'SOL']);
+// Paires suivies par l'onglet Setups (fiche paire sur le site) et marchés qui ne sont pas des cryptos.
+export const SETUPS_PAIRS = new Set(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'LINK', 'AVAX', 'ADA']);
 const SKIP = new Set(['USDC', 'USDT', 'DAI', 'FDUSD', 'TUSD', 'USDE', 'PYUSD', 'BZ', 'CL', 'NG', 'XAU', 'XAG', 'XPT', 'PAXG', 'XAUT']);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const FAST = process.env.DINEXO_FAST === '1';
@@ -55,6 +57,10 @@ export function pickUniverse(instruments, tickers, top = TOP) {
     .slice(0, top);
 }
 
+// Paire de l'onglet Setups : pas de signal ni de déclenchement de la méthode 4 h, la carte renvoie vers la fiche paire.
+// La tendance journalière reste : c'est la même règle dans les deux méthodes.
+export const forSetups = c => (c.setups ? { ...c, signal: null, trigger: null, macdReady: false } : c);
+
 // Résumé d'une crypto : tendance, prochain déclenchement, dernier signal (3 jours) ou trade encore en jeu.
 export function coinView(t, bars, daily, now = Date.now()) {
   const r = radar(bars, daily);
@@ -66,7 +72,7 @@ export function coinView(t, bars, daily, now = Date.now()) {
     price: sig(t.last),
     change24h: t.open24h ? sig(t.last / t.open24h - 1) : null,
     volume: Math.round(t.volume),
-    tested: TESTED.has(t.symbol),
+    setups: SETUPS_PAIRS.has(t.symbol),
     trend: r?.trend ?? null,
     dir: r?.dir ?? null,
     trigger: r?.trigger ? { key: r.trigger.key, price: sig(r.trigger.price), distance: sig(r.trigger.distance), stop: sig(r.trigger.stop) } : null,
@@ -96,7 +102,7 @@ async function main() {
       const bars = await candles(t.instId, '4H');      // 50 jours
       const daily = await candles(t.instId, '1Dutc');  // 300 jours : tendance journalière
       if (bars.length < RULES.rangeBars + 40 || daily.length < 60) return null; // trop récente
-      return { ...coinView(t, bars, daily, now), name: names.get(t.symbol) || null };
+      return { ...forSetups(coinView(t, bars, daily, now)), name: names.get(t.symbol) || null };
     } catch (err) {
       failed++;
       console.warn(`⚠ ${t.symbol} : ${err.message}`);
@@ -108,7 +114,7 @@ async function main() {
   const out = {
     generatedAt: new Date(now).toISOString(), sample: Boolean(args.sample),
     rules: { barMs: BAR, recentDays: RECENT_DAYS, stopAtr: RULES.stopAtr, partialR: RULES.partialR, riskPct: 1 }, // le scanner garde 1 % fixe (la taille selon l'agitation n'est validée que pour Setups)
-    detectors: DETECTORS, tested: [...TESTED], coins,
+    detectors: DETECTORS, setupsPairs: [...SETUPS_PAIRS], coins,
   };
   await mkdir(OUT, { recursive: true });
   const text = JSON.stringify(out);

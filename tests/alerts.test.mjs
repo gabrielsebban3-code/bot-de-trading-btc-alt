@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALERTS, pickAlerts, toDiscord } from '../scripts/lib/alerts.mjs';
+import { ALERTS, markAlertSent, mergeAlertState, pickAlerts, toDiscord } from '../scripts/lib/alerts.mjs';
 
 const now = Date.UTC(2026, 9, 2, 16);
 const h = n => now - n * 3600e3;
@@ -38,6 +38,35 @@ test('signal journalier : l\'âge compte depuis la clôture de la journée', () 
   assert.deepEqual(pickAlerts({ setups: S([day]), prevSetups: S([]), news: null, prevNews: null, now }).map(a => a.item.id), ['j']);
 });
 
+test('mise en ligne bloquée : le site montre encore l\'ancienne version, mais rien n\'est renvoyé', () => {
+  const args = { setups: S([setup('a'), setup('b')]), prevSetups: S([setup('a')]), news: N([news('n1', { ids: ['n1', 'n9'] })]), prevNews: N([]), now };
+  const first = pickAlerts(args);
+  assert.deepEqual(first.map(a => a.item.id), ['b', 'n1']);
+  let sent = null;
+  for (const a of first) sent = markAlertSent(sent, a, now);
+  assert.deepEqual(Object.keys(sent.news).sort(), ['n1', 'n9']);
+  // Passage suivant : le site en ligne n'a pas bougé (prevSetups / prevNews identiques).
+  assert.deepEqual(pickAlerts({ ...args, sent, now: now + 5 * 60e3 }), []);
+  // Une news regroupée plus tard avec un autre identifiant principal : déjà partie grâce à n9.
+  assert.deepEqual(pickAlerts({ ...args, news: N([news('n9', { ids: ['n9'] })]), sent }), []);
+});
+
+test('mémoire des alertes : oublie après 2 jours, garde le plus avancé du cache et du site', () => {
+  const sent = markAlertSent({ setups: { old: now - 3 * 86400e3, a: now - 3600e3 }, news: {} }, null, now);
+  assert.deepEqual(sent, { setups: { a: now - 3600e3 }, news: {} });
+  const merged = mergeAlertState(
+    { connected: 'x', digest: '2026-10-02', agendaSent: ['e1'], sent: { setups: { b: 1 }, news: {} }, week: [1] },
+    { connected: 'x', digest: '2026-10-01', weekly: '2026-09-27', agendaSent: ['e0'], week: [] },
+  );
+  assert.equal(merged.digest, '2026-10-02');
+  assert.equal(merged.weekly, '2026-09-27');
+  assert.deepEqual(merged.agendaSent, ['e0', 'e1']);
+  assert.deepEqual(merged.sent.setups, { b: 1 });
+  assert.deepEqual(merged.week, [1]);
+  assert.deepEqual(mergeAlertState(null, { connected: 'y' }), { connected: 'y' });
+  assert.deepEqual(mergeAlertState(null, null), {});
+});
+
 test('premier passage (pas de version en ligne) : aucune alerte', () => {
   assert.deepEqual(pickAlerts({ setups: S([setup('a')]), prevSetups: null, news: N([news('n1')]), prevNews: null, now }), []);
 });
@@ -55,6 +84,9 @@ test('message Discord : vert pour un long, rouge pour un short, lien vers le set
   assert.equal(long.title, 'BTC · Long · Cassure 20 jours');
   assert.equal(long.url, 'https://site.fr/dinexo/#setup/BTC-1');
   assert.deepEqual(long.fields.map(f => f.value), ['86 619', '84 000', '1:2', '91 857 · 94 476 · 97 095']);
+  assert.equal(long.footer.text, 'Bougie 1 h clôturée · Pas un conseil financier.');
+  assert.match(toDiscord({ kind: 'setup', item: setup('y'), barMs: 4 * 3600e3 }).footer.text, /^Bougie 4 h clôturée/);
+  assert.equal(pickAlerts({ setups: { ...S([setup('z')]), rules: { barMs: 3600e3 } }, prevSetups: S([]), now })[0].barMs, 3600e3);
   assert.equal(toDiscord({ kind: 'setup', item: setup('x', { dir: 'short' }) }).color, 0xef4444);
   const n = toDiscord({ kind: 'news', item: news('n1') });
   assert.match(n.title, /^Critique · La Fed/);

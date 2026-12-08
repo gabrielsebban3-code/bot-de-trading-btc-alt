@@ -236,7 +236,7 @@ test('réaction du prix : mouvement de l\'actif concerné dans l\'heure qui suit
   const series = { BTC: bars(k => 100 + (k >= 2 ? (k - 2) * 0.5 : 0)), Pétrole: bars(() => 80) };
   const fed = { time: t0 + 5 * 60_000, theme: 'cb', impacts: [['BTC', 1], ['Or', 1]], titleEn: 'Fed cuts rates' };
   assert.equal(reactionAsset(fed), 'BTC');
-  assert.deepEqual(priceReaction(fed, series, t0 + 2 * 3600_000), { asset: 'BTC', pct: 2.5, minutes: 60, strong: true }, 'bougie de 10 h ouverte à 100, celle de 11 h (qui contient 11 h 05) fermée à 102,5');
+  assert.deepEqual(priceReaction(fed, series, t0 + 2 * 3600_000), { asset: 'BTC', pct: 2, minutes: 60, strong: true }, 'départ à la bougie de 10 h 15 (après la news de 10 h 05), ouverte à 100,5, arrivée à la clôture de celle de 11 h, 102,5');
   assert.equal(priceReaction(fed, series, t0 + 30 * 60_000), null, 'heure pas encore écoulée');
   const war = { time: t0, theme: 'geo', impacts: [], titleEn: 'Strikes' };
   assert.deepEqual(priceReaction(war, series, t0 + 2 * 3600_000), { asset: 'Pétrole', pct: 0, minutes: 60 });

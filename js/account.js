@@ -493,7 +493,8 @@ function renderAlerts() {
         <select name="dir" aria-label="Sens"><option value="above">passe au-dessus de</option><option value="below">passe sous</option></select></span>
       <span class="field"><input id="alert-target" name="target" inputmode="decimal" autocomplete="off" placeholder="Prix, ex. 90 000"><button class="btn primary">Créer l'alerte</button></span>
       <span class="msg" id="alert-msg" role="status"></span></form>
-    ${alerts.map(line).join('') || '<div class="soon">Aucune alerte. Elles sont vérifiées toutes les minutes tant que Dinexo est ouvert.</div>'}
+    ${alerts.map(line).join('') || '<div class="soon">Aucune alerte pour le moment.</div>'}
+    <p class="fine">Les alertes sont vérifiées toutes les minutes, seulement tant que Dinexo est ouvert sur ton appareil : site fermé, rien n'est vérifié.</p>
     ${notify}`;
   $('alert-symbol').value = sym;
   $('alert-target').value = target;

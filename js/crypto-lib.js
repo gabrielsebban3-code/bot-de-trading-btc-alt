@@ -204,8 +204,8 @@ export function coinSignals({ symbol, d1 = [], h4 = [], ratio = [], funding = []
     const v = Math.round(r);
     const dir = r >= 70 || r <= 30 ? 0 : r >= 55 ? 1 : r <= 45 ? -1 : 0;
     out.push({ key: 'rsi', label: 'Élan (RSI)', dir,
-      text: r >= 70 ? `RSI 14 jours à ${v} : surachat. La hausse est forte mais tendue, un repli est fréquent.`
-        : r <= 30 ? `RSI 14 jours à ${v} : survente. La baisse est forte mais tendue, un rebond est fréquent.`
+      text: r >= 70 ? `RSI 14 jours à ${v} : surachat. La hausse a été forte ; ça ne dit pas quand elle s'arrête.`
+        : r <= 30 ? `RSI 14 jours à ${v} : survente. La baisse a été forte ; ça ne dit pas quand elle s'arrête.`
           : `RSI 14 jours à ${v} : ${dir === 1 ? 'les acheteurs ont l\'élan' : dir === -1 ? 'les vendeurs ont l\'élan' : 'élan neutre'}.` });
   }
   if (h4.length >= 40) {

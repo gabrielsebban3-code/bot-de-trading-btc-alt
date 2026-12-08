@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dinexo : tableau de bord crypto gratuit en français</title>
-  <meta name="description" content="Marché crypto, setups de trading sur BTC, ETH et SOL, actualité qui fait bouger les prix et outils gratuits. Tout en français, expliqué simplement, mis à jour toutes les heures.">
+  <meta name="description" content="Marché crypto, setups de trading sur 9 grandes cryptos et le pétrole, actualité qui fait bouger les prix et outils gratuits. Tout en français, expliqué simplement, mis à jour toutes les heures.">
   <!-- %SITE% est remplacé par l'adresse du site à la publication (scripts/build-seo.mjs). -->
   <meta name="google-site-verification" content="O-EPuOfsw16SiK1Ztq62DipgcGU57DpFTu8dT7xIk58">
   <link rel="canonical" href="%SITE%/">
@@ -105,6 +105,7 @@
       </div>
       <div class="box mk-block" id="marche-secteurs" hidden></div>
       <h2 class="section">Les plus grosses cryptos <span class="muted">hors stablecoins · clique sur un titre de colonne pour trier, sur une crypto pour ouvrir sa fiche</span></h2>
+      <p class="t-late" id="marche-top-late" hidden></p>
       <div class="wrap" tabindex="0" role="region" aria-label="Tableau des plus grosses cryptos">
         <table class="static">
           <thead id="marche-head"><tr><th class="l">#</th><th class="l">Actif</th><th class="l">Tendance</th><th>Prix</th><th>24 h</th><th>7 j</th><th>30 j</th><th>Market cap</th><th>Volume 24 h</th></tr></thead>
@@ -216,7 +217,7 @@
       <div id="setups-expect"></div>
       <h2 class="section">Les 10 paires en ce moment <span class="muted">clique sur une paire pour ouvrir sa fiche</span></h2>
       <div class="radar" id="setups-radar"></div>
-      <a class="sc-link" href="#scanner"><span class="ptag free-only">Premium</span> La méthode d'origine (bougies 4h) sur les 80 cryptos les plus échangées : <b>ouvrir le scanner →</b></a>
+      <a class="sc-link" href="#scanner"><span class="ptag free-only">Premium</span> Une méthode plus simple (bougies 4 h, non testée) sur les 80 cryptos les plus échangées : <b>ouvrir le scanner →</b></a>
       <h2 class="section">Signaux en jeu</h2>
       <div class="tools" id="setups-detectors" role="group" aria-label="Détecteurs"></div>
       <div class="tools" id="setups-filters" role="group" aria-label="Filtres"></div>
@@ -278,7 +279,7 @@
     <!-- Outils -->
     <section class="page" id="page-outils">
       <div class="intro" data-intro="outils"><span class="i">i</span>
-        <p>Des <b>simulateurs</b> pour préparer tes investissements et des <b>données du marché</b> mises à jour toutes les heures. <span>Simulateurs : DCA (rejouer le passé ou projeter l'avenir), intérêts composés, séries de pertes, prix moyen, risque / rendement et convertisseur. Données du marché : flux des ETF bitcoin et ether, funding des perpétuels et ratio long / short. Les simulations sont calculées sur ton appareil, rien n'est envoyé, et tes valeurs sont gardées pour ta prochaine visite. Les valeurs de départ reprennent la méthode des Setups : 1 % du compte risqué par trade, 32 % de trades gagnants.</span></p>
+        <p>Des <b>simulateurs</b> pour préparer tes investissements et des <b>données du marché</b> mises à jour toutes les heures. <span>Simulateurs : DCA (rejouer le passé ou projeter l'avenir), intérêts composés, séries de pertes, prix moyen, risque / rendement et convertisseur. Données du marché : flux des ETF bitcoin et ether, funding des perpétuels et ratio long / short. Les simulations sont calculées sur ton appareil, rien n'est envoyé, et tes valeurs sont gardées pour ta prochaine visite. Les valeurs de départ reprennent la méthode des Setups, en estimation prudente : 1 % du compte risqué par trade, 38 % de trades gagnants.</span></p>
         <button type="button">Compris</button></div>
       <h1>Nos outils</h1>
       <div id="outils-tabs" role="group" aria-label="Outils"></div>
@@ -288,7 +289,7 @@
 
     <section class="page" id="page-historique">
       <div class="intro" data-intro="historique"><span class="i">i</span>
-        <p>Le bilan des setups, indicateur par indicateur : 3 mois pour tout le monde, 12 mois avec Premium. <span>Il sert à savoir si on peut faire confiance aux signaux. Les gains sont en % du capital, avec 1 % du compte risqué par trade : un stop touché coûte 1 %, un trade qui va à 5 fois le risque rapporte 5 %. Les trades gagnants rapportent souvent plus : c'est ce qui paie les stops.</span></p>
+        <p>Le bilan des setups, indicateur par indicateur : 3 mois pour tout le monde, 12 mois avec Premium. <span>Il sert à savoir si on peut faire confiance aux signaux. Les gains sont en % du capital, frais de la plateforme déduits. Le risque de base est 1 % du compte par trade (entre 0,5 % et 2 % selon l'agitation du marché) : un stop touché coûte ce risque plus les frais, un trade qui va à 5 fois le risque rapporte 5 fois ce risque. Il y a plus de trades perdants que gagnants : ce sont les gros gains qui paient les stops.</span></p>
         <button type="button">Compris</button></div>
       <h1>Bilan des setups</h1>
       <div>
@@ -311,10 +312,10 @@
       </div>
       </div>
     </section>
-    <!-- Scanner : la méthode des Setups sur les cryptos les plus échangées (Premium) -->
+    <!-- Scanner : la méthode d'origine des Setups (4 h) sur les cryptos les plus échangées (Premium) -->
     <section class="page" id="page-scanner">
       <div class="intro" data-intro="scanner"><span class="i">i</span>
-        <p>Le scanner applique la méthode des Setups (cassures et MACD, seulement dans le sens de la tendance) aux <b>80 cryptos les plus échangées sur OKX</b>, toutes les heures. <span>Attention : la méthode a été testée sur 3 ans seulement pour BTC, ETH et SOL. Sur les autres cryptos, un signal est une piste à vérifier sur le graphique, pas une garantie. Les petites cryptos bougent plus fort : le stop est plus loin et le risque plus grand.</span></p>
+        <p>Le scanner applique la <b>méthode d'origine</b> des Setups (cassures et MACD sur bougies de 4 h, seulement dans le sens de la tendance) aux <b>80 cryptos les plus échangées sur OKX</b>, toutes les heures. <span>Ce n'est pas la méthode de l'onglet Setups : celle-ci est plus fine (bougies de 1 h, note de qualité, risque adapté à l'agitation du marché). Les paires de l'onglet Setups n'ont donc pas de signal ici. La méthode du scanner n'a pas été testée sur ces cryptos : un signal est une piste à vérifier sur le graphique, pas une garantie. Les petites cryptos bougent plus fort : le stop est plus loin et le risque plus grand.</span></p>
         <button type="button">Compris</button></div>
       <h1>Scanner Dinexo</h1>
       <p class="sub">Quelles cryptos sont en tendance, lesquelles viennent de donner un signal, lesquelles en sont proches.</p>

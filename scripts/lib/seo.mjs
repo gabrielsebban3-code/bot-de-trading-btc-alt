@@ -122,7 +122,7 @@ export function llms({ site, coins }) {
   const list = coins.map(c => `- [${c.name} (${c.symbol})](${site}/crypto/${c.id}/)`).join('\n');
   return `# Dinexo
 
-> Tableau de bord crypto gratuit en français : marché, setups de trading dans le sens de la tendance sur BTC, ETH, SOL et le pétrole Brent, actualité qui fait bouger les prix, projets crypto rentables et outils de simulation. Mis à jour toutes les heures. Information seulement, pas de conseil en investissement.
+> Tableau de bord crypto gratuit en français : marché, setups de trading dans le sens de la tendance sur 9 grandes cryptos (BTC, ETH, SOL, XRP, DOGE, BNB, LINK, AVAX, ADA) et le pétrole Brent, actualité qui fait bouger les prix, projets crypto rentables et outils de simulation. Mis à jour toutes les heures. Information seulement, pas de conseil en investissement.
 
 Le tableau de bord (${site}/) est une application en JavaScript à onglets (#marche, #setups, #actu…). Pour lire le contenu sans l'exécuter, utilise les pages fixes et les fichiers JSON ci-dessous.
 

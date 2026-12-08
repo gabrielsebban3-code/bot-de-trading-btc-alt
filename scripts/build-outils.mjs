@@ -6,7 +6,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { attempt, fetchJson, fetchText, mapLimit } from './lib/http.mjs';
-import { mergeFlows, parseFarside } from '../js/outils-data.js';
+import { cryptoPerps, fundingHours, mergeFlows, parseFarside } from '../js/outils-data.js';
+import { stampSources } from '../js/fresh-lib.js';
+import { per8h } from '../js/crypto-lib.js';
 import { mergePoints } from '../js/marche-lib.js';
 import { candleStats } from '../js/bougie-lib.js';
 import { rangeStats } from '../js/fourchette-lib.js';
@@ -52,18 +54,19 @@ async function etf(kind) {
   return { issuers: best.issuers, days: best.days };
 }
 
-// Or, argent, actions : pas des cryptos, on les laisse de côté.
+// Or, argent, actions : pas des cryptos, on les laisse de côté (en plus de la catégorie donnée par OKX).
 const TRADFI = new Set(['XAU', 'XAG', 'XPT', 'XPD', 'CL', 'BZ', 'NG', 'SPX', 'NDX', 'TSLA', 'NVDA', 'AAPL', 'MSTR', 'COIN']);
 
-// Funding des 20 perpétuels USDT les plus échangés sur OKX, et des mêmes actifs sur Hyperliquid.
+// Funding des 20 perpétuels USDT de cryptos les plus échangés sur OKX, et des mêmes actifs sur Hyperliquid.
+// Chaque taux est ramené à 8 h : certains contrats paient toutes les 4 h (ou moins), leur taux brut serait deux fois
+// trop petit à côté des autres.
 async function funding() {
-  const tickers = await okx('/market/tickers?instType=SWAP');
-  const top = tickers.filter(t => t.instId.endsWith('-USDT-SWAP') && !TRADFI.has(t.instId.split('-')[0]))
-    .map(t => ({ instId: t.instId, sym: t.instId.split('-')[0], vol: Number(t.volCcy24h) * Number(t.last), last: Number(t.last) }))
-    .sort((a, b) => b.vol - a.vol).slice(0, 20);
+  const [instruments, tickers] = await Promise.all([okx('/public/instruments?instType=SWAP'), okx('/market/tickers?instType=SWAP')]);
+  const top = cryptoPerps(instruments, tickers, 20, TRADFI);
   const rates = await mapLimit(top, 4, async t => {
     const [f] = await okx(`/public/funding-rate?instId=${t.instId}`);
-    return { sym: t.sym, price: t.last, volume: t.vol, okx: Number(f.fundingRate) * 100, next: Number(f.nextFundingTime || f.fundingTime), every: 8 };
+    const every = fundingHours(f);
+    return { sym: t.sym, price: t.last, volume: t.vol, okx: per8h(Number(f.fundingRate) * 100, every), next: Number(f.fundingTime || f.nextFundingTime) || null, every };
   });
   const hl = await attempt('Hyperliquid', () => fetchJson('https://api.hyperliquid.xyz/info', { method: 'POST', body: JSON.stringify({ type: 'metaAndAssetCtxs' }), headers: { 'Content-Type': 'application/json' }, retries: 1 }));
   if (hl.ok) {
@@ -272,6 +275,13 @@ async function main() {
     generatedAt: now.toISOString(),
     sample: Boolean(args.sample),
     sources,
+    // Date de la dernière lecture réussie, source par source (voir stampSources) : affichée sous chaque outil.
+    asOf: stampSources({
+      etf_btc: btcEtf, etf_eth: ethEtf, funding: fund,
+      longShort_btc: lsBtc, longShort_eth: lsEth, topTraders_btc: topBtc, topTraders_eth: topEth,
+      taker_btc: tkBtc, taker_eth: tkEth, bougie_btc: bgBtc, bougie_eth: bgEth,
+      liquidations: liq, gros: hl?.gros, marches: hlm, eur: eur?.rates?.USD,
+    }, previous?.asOf, now.toISOString()),
     etf: {
       btc: btcEtf ? mergeFlows(old.btc, btcEtf) : old.btc ?? null,
       eth: ethEtf ? mergeFlows(old.eth, ethEtf) : old.eth ?? null,
@@ -330,6 +340,7 @@ async function main() {
     const lite = {
       generatedAt: out.generatedAt,
       sources: out.sources,
+      asOf: out.asOf,
       etf: { btc: etfLite(out.etf.btc), eth: etfLite(out.etf.eth) },
       funding: out.funding.map(f => ({ sym: f.sym, price: Number(f.price.toPrecision(6)), volume: Math.round(f.volume), okx: r(f.okx, 5), hyperliquid: f.hyperliquid == null ? null : r(f.hyperliquid, 5) })),
       longShort: { btc: out.longShort.btc.map(([d, v]) => [d, r(v, 2)]), eth: out.longShort.eth.map(([d, v]) => [d, r(v, 2)]) },

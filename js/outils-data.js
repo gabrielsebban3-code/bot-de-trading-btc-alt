@@ -81,6 +81,40 @@ export function flowSummary(etf) {
 // Funding sur 8 h (en %) → rendement sur un an pour qui le reçoit (3 versements par jour).
 export const annualFunding = pct8h => pct8h * 3 * 365;
 
+// Perpétuels USDT de cryptos seulement : OKX liste aussi des actions, des fonds et des entreprises non cotées
+// (instCategory 3) et des matières premières (4), avec un funding presque toujours nul. Les 20 plus échangés.
+export function cryptoPerps(instruments, tickers, n = 20, exclude = new Set()) {
+  const crypto = new Set((instruments || [])
+    .filter(i => i.state === 'live' && (i.instCategory == null || i.instCategory === '1'))
+    .map(i => i.instId));
+  return (tickers || [])
+    .filter(t => t.instId.endsWith('-USDT-SWAP') && crypto.has(t.instId) && !exclude.has(t.instId.split('-')[0]))
+    .map(t => ({ instId: t.instId, sym: t.instId.split('-')[0], vol: Number(t.volCcy24h) * Number(t.last), last: Number(t.last) }))
+    .sort((a, b) => b.vol - a.vol).slice(0, n);
+}
+
+// Heures entre deux paiements de funding (réponse « funding-rate » d'OKX) : 8 en général, 4, 2 ou 1 sur certains
+// contrats. Sans réponse lisible : 8.
+export function fundingHours(f) {
+  const h = (Number(f?.nextFundingTime) - Number(f?.fundingTime)) / 3_600_000;
+  return h >= 1 && h <= 8 ? Math.round(h) : 8;
+}
+
+// Rang de chaque jour parmi les jours d'avant seulement (lui compris), en % : jamais les jours qui suivent.
+// Classer le passé avec l'historique entier ferait paraître les tableaux « ce qui s'est passé après » plus justes
+// qu'ils ne l'étaient. Les `minPast` premiers jours n'ont pas assez de recul : pas de rang.
+export function pastRanks(points, minPast = 30) {
+  const seen = [];
+  const out = new Map();
+  for (const [d, v] of points) {
+    let lo = 0, hi = seen.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (seen[m] <= v) lo = m + 1; else hi = m; }
+    seen.splice(lo, 0, v);
+    if (seen.length >= minPast) out.set(d, (lo + 1) / seen.length * 100);
+  }
+  return out;
+}
+
 // Place d'une valeur dans un historique, en % : 90 veut dire « plus haut que 90 % des jours ».
 export function rankOf(values, v) {
   if (!values.length) return null;

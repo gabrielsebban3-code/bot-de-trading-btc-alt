@@ -4,6 +4,7 @@
 import { esc, fmt, money, pct, price } from './format.js';
 import { DAY, seasonText, sma, sortTop, tallyText } from './marche-lib.js';
 import { drawPanes } from './chart.js';
+import { sourceLate } from './fresh-lib.js';
 
 const $ = id => document.getElementById(id);
 const PERIODS = [['3 mois', 91], ['6 mois', 182], ['1 an', 365], ['3 ans', 1095]];
@@ -31,12 +32,12 @@ export const IND = {
   eth: { title: 'Prix ETH', fmt: usd, ma: true, about: "Clôture quotidienne d'Ethereum (OKX, en dollars).", read: PRICE_READ },
   sol: { title: 'Prix SOL', fmt: usd, ma: true, about: 'Clôture quotidienne de Solana (OKX, en dollars).', read: PRICE_READ },
   brent: { title: 'Pétrole Brent', fmt: usd, ma: true, about: 'Prix du baril de Brent (perpétuel OKX, en dollars).',
-    read: "Un pétrole qui flambe relance l'inflation et éloigne les baisses de taux : c'est en général mauvais pour la crypto et la Bourse. Un pétrole qui s'effondre signale souvent un ralentissement de l'économie." },
+    read: "Un pétrole qui flambe peut relancer l'inflation et éloigner les baisses de taux, ce qui pèse sur la crypto et la Bourse. Un pétrole qui s'effondre peut signaler un ralentissement de l'économie." },
   dominance: { title: 'Dominance BTC', fmt: v => `${fmt(v, 1)} %`, unit: '%', about: 'Part du Bitcoin dans la valeur totale de toutes les cryptos (CoinGecko).',
-    read: "Quand elle monte, l'argent se réfugie sur BTC et les altcoins souffrent en général. Quand elle baisse pendant que le marché monte, c'est souvent la saison des altcoins.",
+    read: "Quand elle monte, BTC fait mieux que les autres cryptos (les altcoins). Quand elle baisse pendant que le marché monte, les altcoins font mieux : c'est ce qu'on appelle la saison des altcoins.",
     note: "CoinGecko ne donne pas l'historique gratuitement : Dinexo l'enregistre lui-même, un point par jour, depuis la mise en ligne de cette page." },
   fng: { title: 'Fear & Greed', fmt: v => fmt(v, 0), about: "Indice de 0 à 100 qui mesure l'humeur du marché crypto : volatilité, volumes, réseaux sociaux, dominance BTC (alternative.me).",
-    read: "Sous 25, peur extrême : le marché est souvent proche d'un creux. Au-dessus de 75, euphorie : souvent proche d'un sommet. Entre les deux, c'est le sens du mouvement qui compte.",
+    read: "Sous 25, peur extrême. Au-dessus de 75, euphorie. Beaucoup de traders y lisent un signal à contre-courant (acheter dans la peur, se méfier de l'euphorie), mais ce n'est pas une règle fiable : l'onglet Outils montre ce qu'a vraiment fait le prix ensuite.",
     extra: { lo: 0, hi: 100, bands: [[0, 25, 'b-fear'], [75, 100, 'b-greed']], ticks: [25, 50, 75] } },
   stables: { title: 'Stablecoins', pane: 'Stablecoins en circulation', fmt: money, about: 'Total des stablecoins en dollars en circulation (DefiLlama).',
     read: "C'est l'argent prêt à acheter de la crypto. S'il augmente, de l'argent frais arrive sur le marché ; s'il baisse, de l'argent sort." },
@@ -66,11 +67,11 @@ export function renderIndicator(key) {
   const ch = (d, label) => { const o = back(d); return o != null && last != null ? `<span>${label} ${ind.unit === '%' || key === 'fng' || key === 'funding' ? `<b class="${last - o >= 0 ? 'up' : 'down'}">${last - o >= 0 ? '+' : ''}${fmt(last - o, key === 'funding' ? 4 : key === 'fng' ? 0 : 1)}${ind.unit === '%' ? ' pt' : ''}</b>` : `<b>${pct(last / o - 1)}</b>`}</span>` : ''; };
   const sig = (data.signals || []).find(s => s.key === key || (key === 'btc' && s.key === 'trend'));
   box.innerHTML = `<div class="ph"><h1>${esc(ind.title)}</h1></div>
-    <div class="ind-head"><span class="v num">${last != null ? ind.fmt(last) : '—'}</span><span class="chg num">${ch(1, '24 h')}${ch(7, '7 j')}${ch(30, '30 j')}${ch(365, '1 an')}</span></div>
+    <div class="ind-head"><span class="v num">${last != null ? ind.fmt(last) : '—'}</span><span class="chg num">${ch(1, 'vs hier')}${ch(7, '7 j')}${ch(30, '30 j')}${ch(365, '1 an')}</span></div>
     <div class="box mk"><div class="tools" id="ind-periods" role="group" aria-label="Période">${IND_PERIODS.map(([l, n]) => `<button type="button" class="chip" data-inddays="${n}" aria-pressed="${indDays === n}">${l}</button>`).join('')}</div>
     <div class="mk-chart" id="ind-chart"></div></div>
     <div class="detail ind-text"><div class="box"><h2>Comment le lire</h2><p class="txt">${esc(ind.read)}</p>${sig ? `<p class="txt"><b>En ce moment :</b> ${esc(sig.text)}</p>` : ''}</div>
-    <div class="box"><h2>D'où vient le chiffre</h2><p class="txt">${esc(ind.about)}</p>${ind.note ? `<p class="txt muted">${esc(ind.note)}</p>` : ''}</div></div>`;
+    <div class="box"><h2>D'où vient le chiffre</h2><p class="txt">${esc(ind.about)}</p>${ind.note ? `<p class="txt muted">${esc(ind.note)}</p>` : ''}<p class="txt muted">« vs hier » compare à la valeur de la veille. Une journée commence à minuit UTC (1 h du matin à Paris en hiver, 2 h en été) : à 10 h à Paris, l'écart couvre donc environ 9 heures, pas 24.</p></div></div>`;
   indicatorChart();
   indObserver?.disconnect();
   let w = 0;
@@ -123,6 +124,9 @@ export function initMarche(d) {
   new ResizeObserver(() => { const nw = $('mk-chart').clientWidth; if (nw !== w) { w = nw; chart(); } }).observe($('mk-chart'));
 }
 
+// Bloc dont la source ne répond plus depuis plus de 3 h : les anciens chiffres restent, avec un avertissement.
+const late = (key, source) => { const t = sourceLate(data, key, source); return t ? `<p class="t-late">⚠ ${esc(t)}</p>` : ''; };
+
 function tiles(t) {
   const tile = (k, v, d, hero, href) => `<${href ? `a href="#indicateur/${href}"` : 'div'} class="kpi${hero ? ' hero' : ''}"><span class="k">${k}${href ? ' <span class="go">→</span>' : ''}</span><span class="v num">${v}</span><span class="d">${d}</span></${href ? 'a' : 'div'}>`;
   const ch = (r, when) => (r == null ? '<span class="muted">—</span>' : `${pct(r)} <span class="muted">${when}</span>`);
@@ -146,7 +150,7 @@ function direction(d) {
   if (!v?.total) { $('marche-direction').hidden = true; return; }
   const cls = v.dir > 0 ? 'up' : v.dir < 0 ? 'down' : 'mid';
   $('marche-direction').innerHTML = `<div class="bh"><h2>Direction du marché</h2><span class="verdict ${cls}">${esc(v.label)}</span></div>
-    <p class="tally">${tallyText(v)}</p>
+    ${late('btc', 'OKX')}<p class="tally">${tallyText(v)}</p>
     <ul class="signals">${d.signals.map(s => `<li><span class="sig ${s.dir > 0 ? 'up' : s.dir < 0 ? 'down' : 'flat'}">${s.dir > 0 ? '▲' : s.dir < 0 ? '▼' : '•'}</span><span><b>${esc(s.label)}.</b> ${esc(s.text)}</span></li>`).join('')}</ul>`;
 }
 
@@ -169,7 +173,7 @@ function agenda(a) {
   };
   const figures = e => [e.forecast && `prévu\u00a0${esc(e.forecast)}`, e.previous && `avant\u00a0${esc(e.previous)}`].filter(Boolean).join(' · ');
   box.innerHTML = `<div class="bh"><h2>Agenda macro</h2><span class="muted">heure de Paris</span></div>
-    <p class="tally">En blanc, les annonces qui font le plus bouger BTC, souvent de plusieurs % dans l'heure qui suit. En gris, les annonces moyennes, qui le bougent moins souvent.</p>
+    ${late('agenda', 'ForexFactory')}<p class="tally">En blanc, les annonces qui font le plus bouger les marchés. En gris, les annonces moyennes.</p>
     ${list.length ? `<ul class="agenda">${list.map(e => `<li${e.minor ? ' class="minor"' : ''}><span class="when"><b>${day(e.t)}</b> ${paris(e.t, { hour: '2-digit', minute: '2-digit' })}</span>
       <span class="what">${esc(e.title)}${figures(e) ? `<small>${figures(e)}</small>` : ''}</span>${soon(e.t) ? `<span class="tag ${e.minor ? 'flat' : 'mid'}">${soon(e.t)}</span>` : ''}</li>`).join('')}</ul>`
       : `<p class="empty">Aucune annonce ${a.nextWeek ? 'dans les prochains jours' : "d'ici la fin de la semaine"}.</p>`}`;
@@ -188,7 +192,7 @@ function season(s, top) {
       <div class="as-track"><i style="left:${Math.min(100, Math.max(0, s.value))}%"></i></div>
       <div class="as-scale"><span>Bitcoin</span><b class="num">${s.value}</b><span>Altcoins</span></div>
     </div>
-    <p class="tally">${seasonText(s, pct)}</p>
+    ${late('altseason', 'CoinGecko')}<p class="tally">${seasonText(s, pct)}</p>
     <p class="as-list"><span class="muted">Les plus fortes face à BTC :</span> ${s.best.map(c => `${name(c)}\u00a0${pct(c.vsBtc)}`).join(' · ')}</p>`;
 }
 
@@ -207,7 +211,7 @@ function sectors(sec) {
   box.innerHTML = `<div class="bh"><h2>Secteurs</h2>${has7d
     ? `<div class="tools" role="group" aria-label="Période">${SECTOR_PERIODS.map(([k, l]) => `<button type="button" class="chip" data-sector="${k}" aria-pressed="${k === key}">${l}</button>`).join('')}</div>`
     : '<span class="muted">variation sur 24 h</span>'}</div>
-    <ul class="sectors">${rows.map(x => `<li><span class="nm">${esc(x.name)}${x.top?.length ? `<small>${x.top.map(esc).join(' · ')}</small>` : ''}</span>
+    ${late('sectors', 'CoinGecko')}<ul class="sectors">${rows.map(x => `<li><span class="nm">${esc(x.name)}${x.top?.length ? `<small>${x.top.map(esc).join(' · ')}</small>` : ''}</span>
       <span class="sbar">${bar(x[key])}</span><span class="num">${pct(x[key])}</span><span class="num muted mc">${big(x.mcap)}</span></li>`).join('')}</ul>`;
 }
 
@@ -288,6 +292,8 @@ function trendCell(t) {
 }
 
 function renderTop() {
+  const warn = $('marche-top-late');
+  if (warn) { const t = sourceLate(data, 'top', 'CoinGecko'); warn.hidden = !t; warn.textContent = t ? `⚠ ${t}` : ''; }
   const asc = (state.sort === 'rank') !== Boolean(state.rev);
   $('marche-head').innerHTML = `<tr>${COLS.map(([k, label, cls]) => {
     const on = k === state.sort;

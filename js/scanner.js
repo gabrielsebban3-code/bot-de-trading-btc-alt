@@ -1,4 +1,5 @@
-// Onglet Scanner (#scanner, Premium) : la méthode des Setups sur les cryptos les plus échangées d'OKX.
+// Onglet Scanner (#scanner, Premium) : la méthode d'origine des Setups (bougies 4 h, plus simple que l'onglet Setups)
+// sur les cryptos les plus échangées d'OKX. Les paires de l'onglet Setups n'y ont pas de signal : elles renvoient à leur fiche.
 // Signaux des 3 derniers jours, cryptos proches de leur prix de déclenchement, tableau complet avec filtres.
 // Sans Premium : les 3 premières lignes de chaque bloc. Données : data/scanner.json (scripts/build-scanner.mjs).
 import { ago, esc, fmt, money, pct } from './format.js';
@@ -26,14 +27,13 @@ function save() {
 const nameOf = c => (c.name && c.name.toUpperCase() !== c.symbol ? c.name : '');
 const capital = r => `${r > 0 ? '+' : ''}${fmt(r * (data.rules.riskPct ?? 1), 1)} %`; // 1R = 1 % du capital
 const near = c => c.trigger && Math.abs(c.trigger.distance) < NEAR;
-const link = c => (c.tested ? `#paire/${encodeURIComponent(c.symbol)}` : okxUrl(c.symbol));
-const linkText = c => (c.tested ? `Voir la fiche ${esc(c.symbol)} →` : `Voir le graphique sur OKX ↗`);
-const ext = c => (c.tested ? '' : ' target="_blank" rel="noopener"');
+const link = c => (c.setups ? `#paire/${encodeURIComponent(c.symbol)}` : okxUrl(c.symbol));
+const linkText = c => (c.setups ? `Voir la fiche ${esc(c.symbol)} →` : `Voir le graphique sur OKX ↗`);
+const ext = c => (c.setups ? '' : ' target="_blank" rel="noopener"');
 // En-tête des cartes : la tendance se lit dans le sens du signal (achat ou vente), pas besoin de la répéter.
 const head = (c, price = true) => `<span class="hd"><b class="mono">${esc(c.symbol)}</b>${nameOf(c) ? `<span class="muted">${esc(nameOf(c))}</span>` : ''}
   ${price ? `<span class="px">${px(c.price)} $</span>` : ''}</span>`;
-const untested = c => (c.tested ? '<span class="sm">Méthode testée sur 3 ans sur cette crypto.</span>'
-  : '<span class="sm warn-inline">Méthode pas encore testée sur cette crypto : une piste à vérifier.</span>');
+const untested = () => '<span class="sm warn-inline">Méthode 4 h jamais testée sur cette crypto : une piste à vérifier, pas un signal validé.</span>';
 
 export async function renderScanner() {
   const el = $('scanner');
@@ -66,7 +66,7 @@ function draw() {
     ['Proches du déclenchement', ready.length],
   ];
   $('scanner').innerHTML = `
-    <p class="period">Mis à jour ${ago(data.generatedAt)} · les ${coins.length} cryptos les plus échangées sur OKX</p>
+    <p class="period">Mis à jour ${ago(data.generatedAt)} · les ${coins.length} cryptos les plus échangées sur OKX · les paires de l'onglet Setups n'ont pas de signal ici, pour ne pas contredire l'onglet Setups</p>
     <div class="macro">${tiles.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
     ${isPremium() ? '' : premiumBox(`Le scanner complet est inclus dans Premium : les ${coins.length} cryptos, tous les signaux et tous les prix de déclenchement. Ici, un aperçu avec les ${FREE_ROWS} premières lignes de chaque bloc.`)}
     <h2 class="section">Signaux récents <span class="muted">${data.rules.recentDays} derniers jours et trades encore en jeu</span></h2>
@@ -75,7 +75,7 @@ function draw() {
     ${block(ready, readyCard, 'Aucune crypto à moins de 3 % de son prix de déclenchement pour le moment.')}
     <h2 class="section">Toutes les cryptos</h2>
     ${table()}
-    <div class="nfa">⚠ Le scanner applique une méthode automatique : ce n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi. Sur les cryptos autres que BTC, ETH et SOL, la méthode n'a pas été testée sur le passé.</div>`;
+    <div class="nfa">⚠ Le scanner applique une méthode automatique, plus simple que celle de l'onglet Setups, et jamais testée sur ces cryptos : ce n'est pas un conseil financier. Tu peux perdre tout ou partie de l'argent investi.</div>`;
 }
 
 // Bloc de cartes : tout avec Premium, les premières sinon.
@@ -99,7 +99,7 @@ function signalCard(c) {
   return `<a class="card" href="${link(c)}"${ext(c)}>${head(c, false)}
     <span class="state">${dirTag(s.dir)} <b>${esc(data.detectors[s.detector] || s.detector)}</b> · ${ago(new Date(s.confirmedAt).toISOString())} <span class="tag ${cls}">${label}</span></span>
     <span class="lv"><span><i>Entrée</i>${px(s.entry)}</span><span><i>Stop</i>${px(s.stop ?? s.sl)}</span><span><i>Moitié à ${fmt(data.rules.partialR ?? 5, 0)}R</i>${px(s.tp1)}</span><span><i>Prix actuel</i>${px(c.price)}</span></span>
-    ${now}${untested(c)}<span class="go">${linkText(c)}</span></a>`;
+    ${now}${untested()}<span class="go">${linkText(c)}</span></a>`;
 }
 
 function readyCard(c) {
@@ -109,10 +109,11 @@ function readyCard(c) {
     <span class="state"><b class="${up ? 'up' : 'down'}">${up ? 'Achat' : 'Vente'}</b> si le prix clôture une bougie de 4 h ${up ? 'au-dessus de' : 'sous'} <b>${px(c.trigger.price)} $</b> (${plainPct(c.trigger.distance)})</span>
     <span class="meter" title="Distance au déclenchement"><i style="width:${Math.round(fill * 100)}%"></i></span>
     <span class="sm">C'est son ${up ? 'plus haut' : 'plus bas'} ${c.trigger.key === 'range20' ? 'du dernier mois' : 'des 10 derniers jours'}. Stop prévu vers ${px(c.trigger.stop)} (${plainPct((c.trigger.stop - c.trigger.price) / c.trigger.price)}).</span>
-    ${untested(c)}<span class="go">${linkText(c)}</span></a>`;
+    ${untested()}<span class="go">${linkText(c)}</span></a>`;
 }
 
 function nextText(c) {
+  if (c.setups) return '<span class="muted">suivie dans l\'onglet Setups</span>';
   if (c.signal?.outcome === 'open') return `${dirTag(c.signal.dir)} <span class="muted">trade en jeu</span>`;
   if (!c.trend) return '<span class="muted">—</span>';
   if (c.trend === 'neutre') return '<span class="muted">pas de direction</span>';
@@ -125,7 +126,7 @@ function table() {
   const dist = c => (c.trigger ? Math.abs(c.trigger.distance) : Infinity);
   const list = data.coins.filter(keep).sort(state.sort === 'distance' ? (a, b) => dist(a) - dist(b) : (a, b) => b.volume - a.volume);
   const shown = isPremium() ? list : list.slice(0, FREE_ROWS);
-  const rows = shown.map(c => `<tr data-href="${esc(link(c))}"${c.tested ? '' : ' data-ext="1"'}>
+  const rows = shown.map(c => `<tr data-href="${esc(link(c))}"${c.setups ? '' : ' data-ext="1"'}>
     <td class="l"><b class="mono">${esc(c.symbol)}</b>${nameOf(c) ? ` <span class="muted sc-name">${esc(nameOf(c))}</span>` : ''}</td>
     <td class="n">${px(c.price)}</td><td class="n">${pct(c.change24h)}</td>
     <td class="l">${c.trend ? `<span class="tag ${TREND[c.trend]}">${esc(c.trend)}</span>` : '—'}</td>
@@ -151,7 +152,7 @@ document.addEventListener('click', e => {
     draw();
     return;
   }
-  // Une ligne du tableau ouvre la fiche de la paire (BTC, ETH, SOL) ou son graphique sur OKX.
+  // Une ligne du tableau ouvre la fiche de la paire (paires de l'onglet Setups) ou son graphique sur OKX.
   const tr = e.target.closest('tr[data-href]');
   if (tr && !e.target.closest('a')) {
     if (tr.dataset.ext) window.open(tr.dataset.href, '_blank', 'noopener');

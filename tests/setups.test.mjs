@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
-  BAR, RULES, atr, dailyContext, detectMacd, detectRange10, detectRange20, detectorStats, evaluate,
+  BAR, RULES, atr, dailyContext, detectMacd, detectRange10, detectRange20, detectorStats, evaluate, feesR,
   exitLevel, fmtPx, hasRoom, indicatorState, legState, mergeHistory, plan, priorLevels, radar, roundStep, scanAsset, sizeFor, trend1d,
 } from '../scripts/lib/setups.mjs';
 
@@ -113,14 +113,19 @@ test('evaluate : stop, moitié puis stop à l\'entrée, sortie sur clôture jour
   const at = b => b.at(-1).t;
 
   const stop = day11([{ o: 100, h: 100.5, l: 97.5, c: 98 }]);
-  assert.deepEqual(evaluate(sig, stop, 0, daily), { outcome: 'sl', at: at(stop), r: -1, tpHit: 0, halfAt: null, exitPx: sig.sl, exitLvl: null });
+  // Frais : 0,05 % à l'entrée et à la sortie = 0,1 % de 100 $ = 0,10 $ = 0,05 R (stop à 2 $).
+  assert.equal(feesR(100, 98), 0.05);
+  assert.deepEqual(evaluate(sig, stop, 0, daily), { outcome: 'sl', at: at(stop), r: -1.05, fees: 0.05, tpHit: 0, halfAt: null, exitPx: sig.sl, exitLvl: null });
+  // Le prix ouvre déjà sous le stop (trou de cotation) : sortie au prix d'ouverture, pas au stop.
+  const gap = day11([{ o: 97, h: 97.5, l: 96.5, c: 97 }]);
+  assert.deepEqual(evaluate(sig, gap, 0, daily), { outcome: 'sl', at: at(gap), r: -1.55, fees: 0.05, tpHit: 0, halfAt: null, exitPx: 97, exitLvl: null }, 'ouverture à 97 : −1,5 R − 0,05 R de frais');
 
   const be = day11([{ o: 100, h: 111, l: 100.5, c: 105 }, { o: 105, h: 106, l: 99.5, c: 101 }]);
-  assert.deepEqual(evaluate(sig, be, 0, daily), { outcome: 'be', at: at(be), r: 2.5, tpHit: 1, halfAt: be[1].t, exitPx: 100, exitLvl: null }, 'moitié à 5R, reste sorti à 0R');
+  assert.deepEqual(evaluate(sig, be, 0, daily), { outcome: 'be', at: at(be), r: 2.45, fees: 0.05, tpHit: 1, halfAt: be[1].t, exitPx: 100, exitLvl: null }, 'moitié à 5R, reste sorti à 0R, moins les frais');
 
   const fade = day11([flatBar, flatBar, flatBar, flatBar, { o: 100, h: 100, l: 98.5, c: 98.8 }]);
   assert.equal(exitLevel(daily, 11, 'long'), 99, 'plus bas des 7 journées avant le jour 11');
-  assert.deepEqual(evaluate(sig, fade, 0, daily), { outcome: 'exit', at: at(fade), r: -0.6, tpHit: 0, halfAt: null, exitPx: 98.8, exitLvl: 99 }, 'clôture journalière sous le plus bas de 7 jours');
+  assert.deepEqual(evaluate(sig, fade, 0, daily), { outcome: 'exit', at: at(fade), r: -0.65, fees: 0.05, tpHit: 0, halfAt: null, exitPx: 98.8, exitLvl: 99 }, 'clôture journalière sous le plus bas de 7 jours, moins les frais');
   const midDay = day11([flatBar, { o: 100, h: 100, l: 98.5, c: 98.8 }]);
   assert.equal(evaluate(sig, midDay, 0, daily).outcome, 'open', 'une bougie 4h sous le niveau ne suffit pas : il faut la clôture du jour');
 

@@ -25,18 +25,47 @@ const isAlertSetup = (s, now) => s.status === 'confirmé' && s.outcome === 'open
 const isAlertNews = (n, now) => n.importance === 'critical' && now - n.time <= ALERTS.newsMaxAgeMs;
 
 // Nouveaux setups et news à envoyer. Sans version précédente (premier passage), rien n'est envoyé : pas d'avalanche.
-export function pickAlerts({ setups, news, prevSetups, prevNews, now = Date.now() }) {
+// sent : ce qui est déjà parti ({ setups: { id: heure }, news: { id: heure } }), gardé à part du site publié.
+// Sans lui, une mise en ligne bloquée faisait renvoyer les mêmes alertes à chaque passage (la comparaison se fait
+// avec le site en ligne, resté à l'ancienne version).
+export function pickAlerts({ setups, news, prevSetups, prevNews, sent = null, now = Date.now() }) {
   const out = [];
+  const done = kind => new Set(Object.keys(sent?.[kind] || {}));
   if (setups && prevSetups) {
-    const seen = new Set((prevSetups.live || []).filter(s => s.status === 'confirmé').map(s => s.id));
-    for (const s of setups.live || []) if (isAlertSetup(s, now) && !seen.has(s.id)) out.push({ kind: 'setup', item: s, detector: setups.detectors?.[s.detector] });
+    const seen = new Set([...(prevSetups.live || []).filter(s => s.status === 'confirmé').map(s => s.id), ...done('setups')]);
+    for (const s of setups.live || []) if (isAlertSetup(s, now) && !seen.has(s.id)) out.push({ kind: 'setup', item: s, detector: setups.detectors?.[s.detector], barMs: setups.rules?.barMs });
   }
   if (news && prevNews) {
     // Une news critique regroupe parfois plusieurs articles : déjà envoyée si l'un de ses articles l'était.
-    const seen = new Set((prevNews.items || []).filter(n => n.importance === 'critical').flatMap(n => n.ids || [n.id]));
+    const seen = new Set([...(prevNews.items || []).filter(n => n.importance === 'critical').flatMap(n => n.ids || [n.id]), ...done('news')]);
     for (const n of news.items || []) if (isAlertNews(n, now) && !(n.ids || [n.id]).some(id => seen.has(id))) out.push({ kind: 'news', item: n });
   }
   return out.sort((a, b) => a.item.time - b.item.time).slice(-ALERTS.maxPerRun);
+}
+
+// Retient une alerte partie (tous les articles d'une news groupée) et oublie ce qui ne peut plus repartir :
+// au-delà de 2 jours, un setup ou une news est trop vieux pour être envoyé de toute façon.
+export function markAlertSent(sent, alert, now = Date.now()) {
+  const keep = o => Object.fromEntries(Object.entries(o || {}).filter(([, t]) => now - t <= 2 * 24 * 3600e3));
+  const out = { setups: keep(sent?.setups), news: keep(sent?.news) };
+  if (!alert) return out;
+  if (alert.kind === 'setup') out.setups[alert.item.id] = now;
+  else for (const id of alert.item.ids || [alert.item.id]) out.news[id] = now;
+  return out;
+}
+
+// État retenu d'un passage à l'autre : celui du cache de GitHub Actions (à jour même si la mise en ligne a raté)
+// et celui du site en ligne (repli quand le cache a disparu). On garde le plus avancé des deux, champ par champ.
+export function mergeAlertState(cache, live) {
+  if (!cache) return live || {};
+  if (!live) return cache;
+  const max = (x, y) => (x && y ? (x > y ? x : y) : x || y);
+  const out = { ...live, ...cache };
+  for (const k of ['connected', 'digest', 'weekly']) { const v = k === 'connected' ? cache[k] || live[k] : max(cache[k], live[k]); if (v) out[k] = v; }
+  const agenda = [...new Set([...(live.agendaSent || []), ...(cache.agendaSent || [])])];
+  if (agenda.length) out.agendaSent = agenda;
+  if (cache.sent || live.sent) out.sent = { setups: { ...live.sent?.setups, ...cache.sent?.setups }, news: { ...live.sent?.news, ...cache.sent?.news } };
+  return out;
 }
 
 // Message Discord (un « embed ») : bordure verte pour un long, rouge pour un short, orange pour une news.
@@ -56,7 +85,8 @@ export function toDiscord(alert, siteUrl = '') {
         { name: 'R:R', value: `1:${String(Math.round(s.rr * 10) / 10).replace('.', ',')}`, inline: true },
         { name: 'Moitié à prendre', value: (s.tp || []).map(num).join(' · ') || '—', inline: false },
       ],
-      footer: { text: `Bougie 4h confirmée · ${NFA}` },
+      // Unité de la bougie du signal (1 h pour l'onglet Setups aujourd'hui), lue dans les règles publiées.
+      footer: { text: `Bougie ${Math.round((alert.barMs || 3600e3) / 3600e3)} h clôturée · ${NFA}` },
       timestamp: new Date(s.time).toISOString(),
     };
   }

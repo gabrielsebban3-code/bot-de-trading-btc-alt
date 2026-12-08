@@ -1,8 +1,9 @@
 import { LEG, legSummary } from '../../js/legs-lib.js';
 
-// Logique de l'onglet Setups : 3 indicateurs de cassure et d'élan sur bougies 4h (BTC, ETH, SOL, Brent),
-// gardés seulement dans le sens de la tendance journalière, puis gérés en suivi de tendance :
-// stop à 0,75 ATR journalier, moitié prise à 5R, reste gardé tant que la tendance tient.
+// Logique de l'onglet Setups : 3 indicateurs de cassure et d'élan (bougies 1 h pour l'onglet Setups, mode `swing` ;
+// bougies 4 h pour le Scanner, mode `classic`) sur 9 cryptos et le Brent, gardés seulement dans le sens de la tendance
+// journalière, puis gérés en suivi de tendance : stop à 0,75 ATR journalier, moitié prise à 5R, reste gardé tant que
+// la tendance tient. Résultats frais d'OKX compris (COSTS).
 // Combinaison retenue parmi plus de 200 000 backtests (octobre 2026, voir SPEC.md §4).
 // Fonctions pures, testées dans tests/setups.test.mjs.
 
@@ -364,24 +365,36 @@ export function exitLevel(daily, k, dir, n = RULES.exitDays) {
   return x;
 }
 
-// ---------- Suivi d'un trade bougie 4h après bougie 4h ----------
+// ---------- Suivi d'un trade bougie après bougie ----------
 // sl : stop touché avant 5R (−1R) · be : moitié prise, reste sorti au prix d'entrée (+2,5R)
 // exit : sortie de tendance sur clôture journalière (R variable) · open : trade encore en jeu.
+// Le résultat `r` est net des frais (COSTS, en R : `fees`) : c'est ce qu'aurait vraiment touché un trader.
+// Si le prix ouvre déjà au-delà du stop (trou de cotation, le week-end sur le pétrole), la sortie se fait à l'ouverture.
+
+// Frais de la plateforme (OKX, contrats perpétuels, ordre au marché) : 0,05 % du montant à l'entrée et à la sortie.
+// En dehors de RULES : ça ne change aucun signal, seulement le résultat affiché.
+export const COSTS = { feePct: 0.05 };
+export const feesR = (entry, sl, feePct = COSTS.feePct) => Math.round(2 * (feePct / 100) * entry / Math.abs(entry - sl) * 100) / 100;
 
 export function evaluate(sig, bars, i, daily, cfg = MODES.classic) {
   const s = sig.dir === 'long' ? 1 : -1;
   const R = Math.abs(sig.entry - sig.sl);
   const P = RULES.partialR, N = cfg.exitDays ?? RULES.exitDays;
+  const fees = feesR(sig.entry, sig.sl);
   const dayIndex = new Map(daily.map((d, k) => [d.t, k]));
   let stop = sig.sl, half = false, halfAt = null;
-  const rOf = px => Math.round((s * (px - sig.entry) / R) * 100) / 100;
+  const rawR = px => s * (px - sig.entry) / R;
+  const rOf = px => Math.round(rawR(px) * 100) / 100;
   // exitPx : prix de sortie du reste ; exitLvl : niveau des 7 jours franchi (sortie de tendance) ; halfAt : moitié prise.
-  const done = (outcome, at, rest, exitPx, exitLvl = null) => ({ outcome, at, r: Math.round((half ? (P + rest) / 2 : rest) * 100) / 100, tpHit: half ? 1 : 0, halfAt, exitPx, exitLvl });
+  const done = (outcome, at, rest, exitPx, exitLvl = null) => ({ outcome, at, r: Math.round(((half ? (P + rest) / 2 : rest) - fees) * 100) / 100, fees, tpHit: half ? 1 : 0, halfAt, exitPx, exitLvl });
   for (let k = i + 1; k < bars.length; k++) {
     const b = bars[k];
     if (!b.closed) break;
     const hitStop = s > 0 ? b.l <= stop : b.h >= stop;   // le stop compte en premier si tout arrive dans la même bougie
-    if (hitStop) return done(half ? 'be' : 'sl', b.t, half ? 0 : -1, stop);
+    if (hitStop) {
+      const fill = s > 0 ? Math.min(stop, b.o) : Math.max(stop, b.o);
+      return done(half ? 'be' : 'sl', b.t, rawR(fill), fill);
+    }
     if (!half && (s > 0 ? b.h >= sig.tp[0] : b.l <= sig.tp[0])) { half = true; halfAt = b.t; stop = sig.entry; }
     // Dernière bougie d'entrée de la bougie de tendance (la journée UTC en swing) : on juge sa clôture.
     if ((b.t + cfg.E) % cfg.T === 0) {
@@ -561,8 +574,8 @@ function rsiOf(closes, p = 14) {
 
 function rsiItem(key, label, v, unit) {
   const r = Math.round(v);
-  if (v >= 70) return { key, label, value: `${r} / 100`, tone: 'down', text: `Surachat : le prix a beaucoup monté ${unit}. Une pause ou un petit repli est fréquent après.` };
-  if (v <= 30) return { key, label, value: `${r} / 100`, tone: 'up', text: `Survente : le prix a beaucoup baissé ${unit}. Un rebond est fréquent après.` };
+  if (v >= 70) return { key, label, value: `${r} / 100`, tone: 'down', text: `Surachat : le prix a beaucoup monté ${unit}. Ça ne dit pas quand la hausse s'arrête.` };
+  if (v <= 30) return { key, label, value: `${r} / 100`, tone: 'up', text: `Survente : le prix a beaucoup baissé ${unit}. Ça ne dit pas quand la baisse s'arrête.` };
   if (v >= 55) return { key, label, value: `${r} / 100`, tone: 'up', text: `Les acheteurs dominent ${unit}, sans excès.` };
   if (v <= 45) return { key, label, value: `${r} / 100`, tone: 'down', text: `Les vendeurs dominent ${unit}, sans excès.` };
   return { key, label, value: `${r} / 100`, tone: '', text: `Équilibre entre acheteurs et vendeurs ${unit}.` };
@@ -616,7 +629,7 @@ export function indicatorState(bars4h, dailyAll) {
     const ratio = a / med;
     items.push({ key: 'vol', label: 'Agitation', value: `${fmtN((a / d.c) * 100)} % par jour`, tone: '',
       text: ratio >= 1.3 ? 'Le prix bouge beaucoup plus que d\'habitude : stops plus larges, prudence.'
-        : ratio <= 0.75 ? 'Le prix bouge beaucoup moins que d\'habitude : un gros mouvement se prépare souvent après un calme.'
+        : ratio <= 0.75 ? 'Le prix bouge beaucoup moins que d\'habitude : marché calme.'
           : 'Le prix bouge comme d\'habitude.' });
   }
 

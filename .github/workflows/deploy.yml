@@ -21,6 +21,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write # ranger les anciennes copies de la mémoire des alertes Discord (cache)
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -54,7 +55,8 @@ jobs:
         run: |
           mkdir -p previous
           for f in projects market setups setups-court news alerts marche outils scanner; do
-            curl -fsSL --retry 3 --retry-all-errors "${{ steps.pages.outputs.base_url }}/data/$f.json" -o "previous/$f.json" || echo "Pas encore de $f.json en ligne."
+            # ?t= : passe le cache de GitHub Pages (10 min), sinon on compare avec une version d'il y a 2 passages.
+            curl -fsSL --retry 3 --retry-all-errors "${{ steps.pages.outputs.base_url }}/data/$f.json?t=$(date +%s)" -o "previous/$f.json" || echo "Pas encore de $f.json en ligne."
           done
           # Fiches paire déjà en ligne (onglet Setups) : reprises si les setups échouent à ce passage.
           mkdir -p previous/paire
@@ -200,13 +202,45 @@ jobs:
       # Alertes Discord : nouveaux setups confirmés et news critiques, comparés à la version déjà en ligne.
       # Au premier passage avec le lien, un message de bienvenue ; data/alerts.json retient qu'il est parti.
       # Chaque matin après 7 h (Paris), un résumé : setups en cours, news du jour, situation géopolitique.
+      # Mémoire des alertes déjà parties, gardée dans le cache de GitHub Actions et pas seulement sur le site :
+      # si la mise en ligne bloque, le site garde l'ancienne version, et sans cette mémoire les mêmes alertes
+      # repartaient à chaque passage.
+      - name: Reprendre la mémoire des alertes
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: discord
+          key: discord-${{ github.run_id }}
+          restore-keys: discord-
+
       - name: Alertes Discord
         if: env.PUBLISH == 'true'
         continue-on-error: true
         timeout-minutes: 3
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: node scripts/send-alerts.mjs --data _site/data --previous previous --site "${{ steps.pages.outputs.base_url }}"
+        run: node scripts/send-alerts.mjs --data _site/data --previous previous --state discord/alerts.json --site "${{ steps.pages.outputs.base_url }}"
+
+      - name: Garder la mémoire des alertes
+        if: env.PUBLISH == 'true' && hashFiles('discord/alerts.json') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: discord
+          key: discord-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Une copie par passage : on efface les anciennes pour ne garder que les 3 dernières.
+      - name: Ranger les anciennes mémoires
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/caches?key=discord-&sort=created_at&direction=desc&per_page=100" \
+            --jq '.actions_caches[3:][] | .id' | while read -r id; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" >/dev/null || true
+          done
 
       # Sur une autre branche : aperçu du résumé du matin dans le journal, rien n'est envoyé.
       - name: Aperçu du résumé Discord
@@ -241,7 +275,8 @@ jobs:
       # ne mélange pas la nouvelle page avec les anciens scripts gardés en cache (10 minutes sur GitHub Pages).
       - name: Assembler le site
         run: |
-          cp -r index.html css js fonts legal mockup icon.svg apple-touch-icon.png og-image.png _site/
+          # mockup/ (ancienne maquette d'octobre, faux chiffres) reste dans le dépôt comme référence, mais n'est plus publié.
+          cp -r index.html css js fonts legal icon.svg apple-touch-icon.png og-image.png _site/
           v="${GITHUB_SHA::8}"
           sed -i -E "s#\"(css/style\.css|js/app\.js)\"#\"\1?v=$v\"#g" _site/index.html
           sed -i -E "s#^(import .*'\./[a-z0-9-]+\.js)';#\1?v=$v';#" _site/js/*.js

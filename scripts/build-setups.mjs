@@ -37,9 +37,10 @@ const RULES_FROZEN = { since: '2026-11-24', until: '2027-02-24' };
 // Estimation prudente (test le plus sévère, 20 paires Binance, 2025-2026) : environ +0,4 fois le risque par trade.
 // La période 2025-2026 a été regardée dans 6 labos avant de choisir les réglages : les chiffres d'EXPECT sont trop beaux.
 const PRUDENT = { perTrade: 0.4, yearPct: 20 };
-// Chiffres honnêtes affichés sur l'onglet : scripts/lab/honest.mjs (même moteur que le site, bougies Binance,
-// frais et glissement compris), sur les 9 cryptos suivies, en 2025-2026 (période qui n'a pas servi aux réglages).
-// Le Brent n'a pas assez d'historique pour ce test.
+// Chiffres affichés sur l'onglet : labos de novembre 2026 (même moteur que le site, bougies Binance, frais et
+// glissement compris), sur les 9 cryptos suivies, en 2025-2026. Attention : le script de ces labos n'a jamais été
+// ajouté au dépôt, ces chiffres ne peuvent donc pas être recalculés ici ; l'onglet le dit. Le Brent n'a pas assez
+// d'historique pour ce test.
 const EXPECT = {
   // Labo 5 (18 novembre 2026) : taille selon l'agitation du marché, risque de base 1 % (choix de Gabriel). perTrade en « R de base ».
   // Capital composé sur 2025-2026 : +42 %/an, pire baisse 42 % (sans ajuster la taille, à 1 % : +23 %/an, pire baisse 39 %).
@@ -291,6 +292,7 @@ async function main() {
     // Détail pour la fiche explicative du trade (absent des trades gardés d'anciennes versions).
     why: s.why, trend: s.trend, atr: s.atr, atr4h: s.atr4h, ref: s.ref, day: s.day, halfAt: s.halfAt ?? null, exitPx: s.exitPx ?? null, exitLvl: s.exitLvl ?? null,
     sz: s.sz ?? 1, score: s.score ?? null, gros: s.gros ?? null, grosCut: s.grosCut ?? null,
+    fees: s.fees ?? null, // frais en R, déjà retirés de r (affichés sur la fiche du trade)
   });
   const history = mergeHistory(previous?.history, confirmed.map(compact), freshStart, now, UNIVERSE.map(a => a.symbol));
   const stats = detectorStats(history, now);

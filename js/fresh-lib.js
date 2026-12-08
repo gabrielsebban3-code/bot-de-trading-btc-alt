@@ -11,6 +11,7 @@ export const MIN = 60_000;
 export const FILES = [
   { key: 'setups', label: 'les setups', plural: true, limit: 120 * MIN },
   { key: 'marche', label: 'le marché', limit: 120 * MIN },
+  { key: 'outils', label: 'les données des outils', plural: true, fem: true, limit: 120 * MIN },
   { key: 'news', label: "l'actu", fem: true, limit: 60 * MIN },
 ];
 
@@ -47,7 +48,9 @@ export function bannerText(times, now = Date.now()) {
   const names = late.map(f => f.label);
   const what = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} et ${names.at(-1)}`;
   const plural = names.length > 1 || late[0].plural;
-  return `Le site a du retard : ${what} ${plural ? "n'ont" : "n'a"} pas été ${!plural && late[0].fem ? 'mise' : 'mis'} à jour depuis ${duration(late[0].age)}. `
+  // Accord : « mise » / « mises » seulement si tout ce qui est en retard est féminin (« l'actu », « les données »).
+  const fem = late.every(f => f.fem);
+  return `Le site a du retard : ${what} ${plural ? "n'ont" : "n'a"} pas été ${fem ? (plural ? 'mises' : 'mise') : 'mis'} à jour depuis ${duration(late[0].age)}. `
     + 'Les chiffres affichés peuvent être dépassés.';
 }
 
@@ -95,7 +98,7 @@ export function alertEmbed(decision, site = '', now = Date.now()) {
     };
   }
   const lines = decision.late.map(f => (f.at
-    ? `• ${f.label[0].toUpperCase()}${f.label.slice(1)} : pas ${f.fem ? 'mise' : 'mis'} à jour depuis ${duration(f.age)}`
+    ? `• ${f.label[0].toUpperCase()}${f.label.slice(1)} : pas ${f.fem ? (f.plural ? 'mises' : 'mise') : 'mis'} à jour depuis ${duration(f.age)}`
     : `• ${f.label[0].toUpperCase()}${f.label.slice(1)} : fichier introuvable sur le site`));
   return {
     title: '⚠️ Le site ne se met plus à jour',
@@ -105,4 +108,43 @@ export function alertEmbed(decision, site = '', now = Date.now()) {
     color: 0xf59e0b,
     ...(site ? { url: site } : {}),
   };
+}
+
+// ——— Fraîcheur source par source, dans un même fichier ———
+// Date de la dernière lecture réussie de chaque source. Quand une source ne répond pas, le site garde ses anciens
+// chiffres, et maintenant aussi leur ancienne date : il ne dit plus « mis à jour il y a 5 min » sur des chiffres figés.
+// fresh : { clé: ce que la source a rendu à ce passage } (null ou liste vide = pas de réponse utile).
+// Résultat null = jamais lue depuis l'ajout de ces dates.
+export function stampSources(fresh, previousAsOf, nowIso) {
+  const out = {};
+  for (const [k, v] of Object.entries(fresh)) {
+    const ok = Array.isArray(v) ? v.length > 0 : v != null && v !== false;
+    out[k] = ok ? nowIso : previousAsOf?.[k] ?? null;
+  }
+  return out;
+}
+
+// Au-delà de 3 h sans lecture réussie (le passage normal est toutes les heures), la source est en panne.
+export const SOURCE_STALE_MS = 3 * 3_600_000;
+
+// Date d'une source dans un fichier de données (outils.json, marche.json, fiche crypto).
+// Les anciens fichiers sans `asOf` gardent la date du fichier.
+export function sourceTime(file, key) {
+  if (!file) return null;
+  return file.asOf ? file.asOf[key] ?? null : file.generatedAt ?? null;
+}
+
+// Avertissement en français simple, ou '' quand la source est à l'heure.
+export function sourceLate(file, key, source = 'la source', now = Date.now()) {
+  const st = sourceState(sourceTime(file, key), now);
+  if (!st.stale) return '';
+  return `${st.age === null ? 'Date de mise à jour inconnue' : `Pas mis à jour depuis ${duration(st.age)}`} : ${source} ne répond plus, ces chiffres peuvent être dépassés.`;
+}
+
+// État d'une source pour la note sous chaque bloc : { stale, age } (age en ms, null si inconnu).
+export function sourceState(iso, now = Date.now()) {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(t)) return { stale: true, age: null };
+  const age = Math.max(0, now - t);
+  return { stale: age > SOURCE_STALE_MS, age };
 }
