@@ -131,7 +131,7 @@ function tiles(t) {
     tile('Capitalisation crypto', big(t.marketCap?.value), ch(t.marketCap?.change24h, 'sur 24 h'), true),
     tile('Volume échangé 24 h', big(t.volume24h), '<span class="muted">tous marchés</span>'),
     tile('Dominance BTC', t.btcDominance != null ? `${fmt(t.btcDominance, 1)} %` : '—', t.ethDominance != null ? `<span class="muted">ETH ${fmt(t.ethDominance, 1)} %</span>` : '', false, 'dominance'),
-    tile('Fear &amp; Greed', fg ? String(fg.value) : '—', fg ? `<span class="muted">${fngLabel(fg.value)}${fg.change1d ? ` · ${fg.change1d > 0 ? '+' : ''}${fg.change1d} depuis hier` : ''}</span>` : '', false, 'fng'),
+    tile('Fear &amp; Greed', fg ? String(fg.value) : '—', fg ? `<span class="muted">${fngLabel(fg.value)}${fg.change1d ? ` · ${fg.change1d > 0 ? '+' : ''}${fg.change1d} depuis hier` : ''} · alternative.me</span>` : '', false, 'fng'),
     tile('Argent bloqué en DeFi', big(t.tvl?.value), ch(t.tvl?.change1d, 'sur 24 h'), false, 'tvl'),
     tile('Stablecoins', big(t.stables?.value), ch(t.stables?.change7d, 'sur 7 j'), false, 'stables'),
     tile('Volume DEX 24 h', big(t.dex?.total24h), ch(t.dex?.change1d, 'vs hier')),
