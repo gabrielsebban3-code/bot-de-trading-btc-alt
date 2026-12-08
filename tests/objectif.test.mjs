@@ -37,7 +37,7 @@ test('objectif : interpolation exacte sur la grille, hors grille signalé, histo
   const p = hitChance(T, 7, GRID[4], GRID[3]);
   assert.equal(p.target, cell[0]);
   assert.equal(p.stop, cell[1]);
-  assert.equal(hitChance(T, 7, 40, 2).outside, true);
+  assert.equal(hitChance(T, 7, 150, 2).outside, true);
   assert.equal(hitChance(T, 7, 0, 2), null);
   assert.equal(hitTable(walk(300)), null);
 });

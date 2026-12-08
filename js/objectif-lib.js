@@ -7,7 +7,7 @@
 // en touche plus) ; la tendance (prix au-dessus de sa moyenne 200 jours) n'a aidé que sur la première moitié.
 import { volMix } from './fourchette-lib.js';
 
-export const GRID = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15];
+export const GRID = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 50, 100];
 export const HZ = [7, 30];
 const r1 = v => Math.round(v * 10) / 10;
 
