@@ -77,6 +77,13 @@ export function routeOutils(url, opts) {
       if (END - end > 250) return ok([]);
       return ok(Array.from({ length: 100 }, (_, i) => [String((end - i) * DAY), (1.2 + Math.sin((end - i) / 13) * 0.4 + r() * 0.2).toFixed(4)]));
     }
+    if (u.pathname === '/api/v5/public/liquidation-orders') {
+      // Une liquidation toutes les 20 minutes sur les 2 derniers jours, longs et shorts en alternance.
+      const now = Math.floor(Date.now() / 1_200_000) * 1_200_000;
+      const after = Number(q('after')) || now + 1;
+      const all = Array.from({ length: 144 }, (_, i) => now - i * 1_200_000).filter(t => t < after);
+      return ok([{ instFamily: q('instFamily'), details: all.slice(0, 100).map((t, i) => ({ ts: String(t), posSide: i % 3 ? 'long' : 'short', sz: '10', bkPx: '62000' })) }]);
+    }
     if (u.pathname === '/api/v5/rubik/stat/taker-volume') {
       const r = rand(q('ccy') === 'ETH' ? 19 : 23);
       return ok(Array.from({ length: 180 }, (_, i) => { const b = 50 + Math.sin(i / 9) * 4 + r() * 3; return [String((END - i) * DAY), String((100 - b) * 1000), String(b * 1000)]; }));

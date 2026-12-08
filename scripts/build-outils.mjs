@@ -4,7 +4,7 @@
 // Usage : node scripts/build-outils.mjs [--out data] [--previous ancien-outils.json] [--sample]
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { attempt, fetchJson, fetchText, mapLimit } from './lib/http.mjs';
 import { cryptoPerps, fundingHours, mergeFlows, parseFarside } from '../js/outils-data.js';
 import { stampSources } from '../js/fresh-lib.js';
@@ -13,7 +13,7 @@ import { mergePoints } from '../js/marche-lib.js';
 import { candleStats } from '../js/bougie-lib.js';
 import { rangeStats } from '../js/fourchette-lib.js';
 import { hitTable } from '../js/objectif-lib.js';
-import { liquidationSummary, positionsOf } from '../js/liquidations-lib.js';
+import { LIQ_COINS, addHour, heatSnapshot, leverageBands, liquidationSummary, mergeHours, okxHours, positionsOf } from '../js/liquidations-lib.js';
 import { addSnapshot, allPositions, groupBook, grosSummary, marketRows } from '../js/hyperliquid-lib.js';
 
 const argv = process.argv.slice(2);
@@ -145,8 +145,10 @@ async function bougies(pair, from) {
 // Vraies liquidations sur Hyperliquid : les comptes y sont publics. On prend les plus gros comptes du classement
 // public, on lit leurs positions BTC et ETH avec leur prix de liquidation exact, et on les range par niveau de prix.
 const HL = 'https://api.hyperliquid.xyz/info';
+// Une photo de la carte par heure (60 min) ; un essai peut en prendre plus souvent.
+const HEAT_SLOT = Number(process.env.DINEXO_HEAT_SLOT || 60);
 const hlPost = body => fetchJson(HL, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' }, retries: 2 });
-async function liquidations(previous) {
+async function liquidations(previous, prevHist) {
   const board = await fetchJson('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard', { retries: 2, timeout: 60_000 });
   // Volume de la semaine et gain depuis le début d'un compte (classement public).
   const perf = (r, w, k) => Number((r.windowPerformances || []).find(x => x?.[0] === w)?.[1]?.[k]) || 0;
@@ -172,7 +174,7 @@ async function liquidations(previous) {
   const accounts = [...picked.values()];
   const [meta, ctxs] = await hlPost({ type: 'metaAndAssetCtxs' });
   const ctx = Object.fromEntries(meta.universe.map((u, i) => [u.name, ctxs[i]]));
-  const pos = { BTC: [], ETH: [] };
+  const pos = Object.fromEntries(LIQ_COINS.map(c => [c, []]));
   const book = [];
   let failed = 0;
   // Hyperliquid accepte environ 600 lectures de compte par minute : 4 en parallèle, une pause entre chaque.
@@ -185,18 +187,23 @@ async function liquidations(previous) {
     if (process.env.DINEXO_FAST !== '1') await sleep(350);
   });
   const today = Math.floor(Date.now() / 86_400_000);
-  const out = { accounts: accounts.length, failed, board: rows.length };
+  const hour = Math.floor(Date.now() / (HEAT_SLOT * 60_000));
+  const out = { accounts: accounts.length, failed, board: rows.length, coins: [] };
+  const heat = {};
   for (const coin of Object.keys(pos)) {
     const c = ctx[coin];
     const price = Number(c?.markPx);
     if (!(price > 0)) continue;
-    const m = liquidationSummary(pos[coin], price, { step: coin === 'BTC' ? 0.5 : 0.5, range: 25 });
+    const m = liquidationSummary(pos[coin], price, { step: 0.5, range: 25 });
     const oi = Number(c.openInterest) * price; // total de toutes les positions ouvertes sur Hyperliquid, en dollars
     const k = coin.toLowerCase();
     // Une photo par jour (la dernière du jour gagne) pour pouvoir vérifier plus tard si le prix va chercher ces zones.
     const snap = [today, Math.round(price * 100) / 100, m.topLong[0]?.price ?? null, m.topShort[0]?.price ?? null, m.near[1][1], m.near[1][2]];
     const hist = (previous?.liquidations?.[k]?.history || []).filter(h => h[0] !== today).concat([snap]).slice(-400);
-    out[k] = { ...m, oi, seen: m.longs + m.shorts, history: hist };
+    out[k] = { ...m, oi, seen: m.longs + m.shorts, history: hist, bands: leverageBands(pos[coin], price) };
+    out.coins.push(k);
+    // Une photo par heure, gardée 7 jours, pour la carte dans le temps (fichier à part, chargé seulement par l'outil).
+    heat[k] = addHour(prevHist?.heat?.[k], heatSnapshot(m, hour), Math.round(7 * 24 * 60 / HEAT_SLOT));
   }
   // Gros comptes : part de l'argent à l'achat par crypto et par groupe, une photo par jour.
   const counts = Object.fromEntries(['rich', 'win', 'active'].map(g => [g, book.filter(b => b.groups.includes(g)).length]));
@@ -205,7 +212,31 @@ async function liquidations(previous) {
   const gros = grosSummary(groupBook(book), { day: today, previous: previous?.hyperliquid?.gros, counts });
   // Pour chaque crypto suivie : total ouvert sur Hyperliquid, pour savoir quelle part on voit.
   for (const coin of Object.keys(gros.coins)) gros.coins[coin].oi = Math.round(Number(ctx[coin]?.openInterest) * Number(ctx[coin]?.markPx)) || null;
-  return { liq: out, gros };
+  return { liq: out, gros, heat };
+}
+
+// Liquidations réellement arrivées sur OKX (contrats perpétuels en USDT) : OKX publie chaque ordre de liquidation.
+// On relit depuis la dernière heure gardée (au plus 80 pages de 100 ordres par crypto), on range par heure, on garde 30 jours.
+async function okxLiquidations(prevHist) {
+  const inst = await okx('/public/instruments?instType=SWAP');
+  const out = {};
+  for (const coin of LIQ_COINS) {
+    const k = coin.toLowerCase();
+    const ctVal = Number(inst.find(x => x.instId === `${coin}-USDT-SWAP`)?.ctVal);
+    if (!(ctVal > 0)) continue;
+    const old = prevHist?.okx?.[k] || [];
+    const since = old.length ? old.at(-1)[0] * 3_600_000 : Date.now() - 24 * 3_600_000; // OKX garde environ 24 h
+    const details = [];
+    let after = '';
+    for (let page = 0; page < 80; page++) {
+      const d = (await okx(`/public/liquidation-orders?instType=SWAP&instFamily=${coin}-USDT&state=filled&limit=100${after ? `&after=${after}` : ''}`))?.[0]?.details || [];
+      details.push(...d);
+      if (d.length < 100 || Number(d.at(-1).ts) < since) break;
+      after = d.at(-1).ts;
+    }
+    out[k] = mergeHours(old, okxHours(details, ctVal));
+  }
+  return out;
 }
 
 // Marchés Hyperliquid : les 30 perpétuels les plus échangés, funding (maintenant et moyenne 7 jours), écart avec Binance
@@ -264,7 +295,9 @@ async function main() {
   const tkEth = take('acheteurs / vendeurs ETH (OKX)', await attempt('Acheteurs ETH', () => taker('ETH')));
   const bgBtc = take('bougies BTC (Bitstamp)', await attempt('Bougies BTC', () => bougies('btcusd', Date.UTC(2012, 0, 1) / 86_400_000)));
   const bgEth = take('bougies ETH (Bitstamp)', await attempt('Bougies ETH', () => bougies('ethusd', Date.UTC(2017, 7, 1) / 86_400_000)));
-  const hl = take('liquidations et gros comptes (Hyperliquid)', await attempt('Liquidations', () => liquidations(previous)));
+  const prevHist = args.previous ? await readFile(join(dirname(args.previous), 'liq-history.json'), 'utf8').then(JSON.parse).catch(() => null) : null;
+  const hl = take('liquidations et gros comptes (Hyperliquid)', await attempt('Liquidations', () => liquidations(previous, prevHist)));
+  const okxLiq = take('liquidations réelles (OKX)', await attempt('Liquidations OKX', () => okxLiquidations(prevHist)));
   const liq = hl?.liq ?? null;
   const hlm = take('marchés (Hyperliquid)', await attempt('Marchés Hyperliquid', () => hlMarkets(previous)));
   const eur = take('euro (BCE via frankfurter.app)', await attempt('Euro', () => fetchJson('https://api.frankfurter.app/latest?from=EUR&to=USD', { retries: 2 })));
@@ -280,7 +313,7 @@ async function main() {
       etf_btc: btcEtf, etf_eth: ethEtf, funding: fund,
       longShort_btc: lsBtc, longShort_eth: lsEth, topTraders_btc: topBtc, topTraders_eth: topEth,
       taker_btc: tkBtc, taker_eth: tkEth, bougie_btc: bgBtc, bougie_eth: bgEth,
-      liquidations: liq, gros: hl?.gros, marches: hlm, eur: eur?.rates?.USD,
+      liquidations: liq, okxLiq, gros: hl?.gros, marches: hlm, eur: eur?.rates?.USD,
     }, previous?.asOf, now.toISOString()),
     etf: {
       btc: btcEtf ? mergeFlows(old.btc, btcEtf) : old.btc ?? null,
@@ -298,8 +331,16 @@ async function main() {
     fourchette: { btc: bgBtc?.fourchette ?? previous?.fourchette?.btc ?? null, eth: bgEth?.fourchette ?? previous?.fourchette?.eth ?? null },
     objectif: { btc: bgBtc?.objectif ?? previous?.objectif?.btc ?? null, eth: bgEth?.objectif ?? previous?.objectif?.eth ?? null },
   };
+  // Liquidations réelles d'OKX sur 24 h, pour le haut de l'outil (le détail heure par heure est dans liq-history.json).
+  const okxAll = okxLiq ?? prevHist?.okx ?? null;
+  if (out.liquidations && okxAll) {
+    const h24 = Math.floor(Date.now() / 3_600_000) - 24;
+    out.liquidations.okx24 = Object.fromEntries(Object.entries(okxAll).map(([k, rows]) => [k, rows.filter(r => r[0] > h24).reduce((a, r) => [a[0] + r[1], a[1] + r[2]], [0, 0])]));
+  }
+  const liqHist = { generatedAt: now.toISOString(), slot: HEAT_SLOT, heat: hl?.heat ?? prevHist?.heat ?? null, okx: okxAll };
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, 'outils.json'), JSON.stringify(out));
+  await writeFile(join(OUT, 'liq-history.json'), JSON.stringify(liqHist));
   for (const [k, v] of Object.entries(sources)) console.log(`${k} : ${v}`);
   for (const k of ['btc', 'eth']) {
     const e = out.etf[k];
@@ -312,11 +353,13 @@ async function main() {
   if (out.liquidations) {
     const L = out.liquidations;
     console.log(`Liquidations : ${L.accounts} comptes lus sur ${L.board} (${L.failed} erreurs)`);
-    for (const k of ['btc', 'eth']) {
+    for (const k of L.coins || ['btc', 'eth']) {
       const x = L[k];
       if (x) console.log(`Liquidations ${k} : prix ${x.price}, vu ${Math.round(x.seen / 1e6)} M$ sur ${Math.round(x.oi / 1e6)} M$ ouverts, ${x.accounts} comptes, sans prix de liquidation ${Math.round(x.noLiq / 1e6)} M$, au-delà de 25 % ${Math.round(x.far / 1e6)} M$, ±10 % : longs ${Math.round(x.near[2][1] / 1e6)} M$ / shorts ${Math.round(x.near[2][2] / 1e6)} M$, ±5 % : longs ${Math.round(x.near[1][1] / 1e6)} M$ / shorts ${Math.round(x.near[1][2] / 1e6)} M$, zones longs ${JSON.stringify(x.topLong)}, shorts ${JSON.stringify(x.topShort)}`);
     }
   }
+  for (const [k, rows] of Object.entries(liqHist.okx || {})) console.log(`Liquidations OKX ${k} : ${rows.length} heures, 24 h longs ${Math.round((out.liquidations?.okx24?.[k]?.[0] ?? 0) / 1e6)} M$ / shorts ${Math.round((out.liquidations?.okx24?.[k]?.[1] ?? 0) / 1e6)} M$`);
+  for (const [k, list] of Object.entries(liqHist.heat || {})) console.log(`Carte dans le temps ${k} : ${list.length} heures`);
   const G = out.hyperliquid.gros;
   if (G) {
     console.log(`Gros comptes : ${JSON.stringify(G.counts)}, ${Object.keys(G.coins).length} cryptos`);
@@ -367,6 +410,9 @@ async function main() {
     const size = 4000;
     const n = Math.ceil(txt.length / size);
     for (let i = 0; i < n; i++) console.log(`OUTILS_JSON ${i + 1}/${n} ${txt.slice(i * size, (i + 1) * size)}`);
+    const ht = JSON.stringify(liqHist);
+    const hn = Math.ceil(ht.length / size);
+    for (let i = 0; i < hn; i++) console.log(`LIQHIST_JSON ${i + 1}/${hn} ${ht.slice(i * size, (i + 1) * size)}`);
   }
 }
 
