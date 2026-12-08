@@ -1,0 +1,19 @@
+# Labo temporaire (Académie, module macro) : chiffres réels pour les leçons. À supprimer avant fusion.
+name: Labo macro (temporaire)
+on:
+  push:
+    branches: [claude/project-thread-gmg4t2]
+    paths: ['lab/macro/**', '.github/workflows/labo-macro.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node lab/macro/macro-lab.mjs
