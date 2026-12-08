@@ -828,7 +828,7 @@ function objectifTool() {
   const fee = v.fee ?? 0;
   const per100 = (pt, ps, g) => 100 * (pt / 100 * g - ps / 100 * st - 2 * fee) / st;
   const res = per100(p.target, p.stop, tg);
-  const times = x => `${fmt(Math.round(x / 10), 0)} fois sur 10`;
+  const times = x => `${fmt(Math.round(x), 0)} %`;
   const money100 = x => `<span class="${x >= 0 ? 'up' : 'down'}">${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 0)} $</span>`;
   const word = side === 'long' ? 'Achat' : 'Vente';
   // Même stop, objectifs à 1, 2, 3, 5 et 8 fois la distance du stop : la chance baisse quand l'objectif s'éloigne.
@@ -838,7 +838,7 @@ function objectifTool() {
     return x && { k, pt: x.target, ps: x.stop, res: per100(x.target, x.stop, st * k), out: x.outside };
   }).filter(Boolean);
   return [
-    hero(`${word} ${sym} : objectif touché avant le stop`, times(p.target), `Le stop d'abord : ${times(p.stop)}. Ni l'un ni l'autre en ${hz} jours : ${times(p.none)}.`),
+    hero(`${word} ${sym} : objectif touché avant le stop`, times(p.target), `des cas sur l'historique. Le stop d'abord : ${times(p.stop)}. Ni l'un ni l'autre en ${hz} jours : ${times(p.none)}.`),
     rows([
       ['Objectif', `${side === 'long' ? '+' : '−'}${fmt(tg, 1)} % · ${fmt(dA, 1)} journée${dA >= 2 ? 's' : ''} d'agitation`],
       ['Stop', `${side === 'long' ? '−' : '+'}${fmt(st, 1)} % · ${fmt(dB, 1)} journée${dB >= 2 ? 's' : ''} d'agitation`],
@@ -849,7 +849,7 @@ function objectifTool() {
     `<h3 class="t-h3">Ce que ça implique</h3>
     <div class="t-imp"><span class="k">Plus l'objectif est loin, moins il est touché</span>
       <p><b>Ce que ça veut dire</b>Un gros ratio gain / risque ne rend pas un trade meilleur à lui seul : la chance de toucher l'objectif baisse à peu près autant que le gain monte.</p>
-      <p><b>Ce que disent nos chiffres</b>${res >= 5 ? `Sur l'historique, un trade comme celui-ci a rapporté ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. C'est peu : sans vraie raison d'entrer (un setup), ne compte pas dessus.` : res <= -5 ? `Sur l'historique, un trade comme celui-ci a perdu ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. Il faut une vraie raison d'entrer (un setup) pour faire mieux.` : "Pris au hasard d'un jour à l'autre, un trade comme celui-ci ne rapporte presque rien en moyenne. Ce qui fait gagner, c'est le moment d'entrée (un setup), pas le placement du stop et de l'objectif."}</p>
+      <p><b>Ce que disent nos chiffres</b>${res >= 5 ? `Sur l'historique, un trade comme celui-ci a rapporté ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. C'est peu${side === 'long' ? `, et ça vient surtout de la forte hausse du ${sym} depuis ses débuts, qui avantage tous les achats dans ces chiffres` : ''} : sans vraie raison d'entrer (un setup), ne compte pas dessus.` : res <= -5 ? `Sur l'historique, un trade comme celui-ci a perdu ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. Il faut une vraie raison d'entrer (un setup) pour faire mieux.` : "Pris au hasard d'un jour à l'autre, un trade comme celui-ci ne rapporte presque rien en moyenne. Ce qui fait gagner, c'est le moment d'entrée (un setup), pas le placement du stop et de l'objectif."}</p>
       <p><b>Comment t'en servir</b>Vérifie qu'un objectif n'est pas irréaliste pour le temps que tu lui laisses, et que ton stop n'est pas dans le bruit d'une seule journée.</p></div>
     <div class="t-sub">Même stop, objectif plus ou moins loin (${hz} jours, ${word.toLowerCase()} ${sym})</div>
     <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Objectif</th><th>Touché avant le stop</th><th>Pour 100 $ risqués</th></tr></thead><tbody>
