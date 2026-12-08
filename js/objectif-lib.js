@@ -11,8 +11,8 @@ export const GRID = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15];
 export const HZ = [7, 30];
 const r1 = v => Math.round(v * 10) / 10;
 
-// candles : [[jour, ouverture, haut, bas, clôture], ...]. Renvoie { hz: { long: [[t, s]...], short: ... }, n, gap }.
-// Tableaux à plat : index = ia * GRID.length + ib (ia : objectif, ib : stop), valeurs en % des jours.
+// candles : [[jour, ouverture, haut, bas, clôture], ...]. Renvoie { since, 7: { rows, n, test }, 30: {...} }.
+// Tableau à plat rows : index = ia * GRID.length + ib (ia : objectif, ib : stop), [objectif d'abord, stop d'abord] en %.
 export function hitTable(candles) {
   if (!candles || candles.length < 800) return null;
   const H = candles.map(c => c[2]), L = candles.map(c => c[3]), C = candles.map(c => c[4]);
@@ -50,26 +50,29 @@ export function hitTable(candles) {
         }
       }
     }
-    out[hz] = {};
-    let gap = 0, cells = 0;
-    for (const side of ['long', 'short']) {
-      const [h1, h2] = acc[side];
-      const n = h1.n + h2.n;
-      out[hz][side] = Array.from({ length: G * G }, (_, j) => [r1((h1.t[j] + h2.t[j]) / n * 100), r1((h1.s[j] + h2.s[j]) / n * 100)]);
-      for (let j = 0; j < G * G; j++) {
-        gap += Math.abs(h1.t[j] / h1.n - h2.t[j] / h2.n) * 100;
-        cells++;
-      }
-      out[hz].n = n;
+    // Achat et vente mis en commun (moyenne des deux) : sans ça, la forte hausse passée du prix rendrait les achats
+    // trop optimistes (vérifié : appris sur 2012-2019, les achats à 30 jours annonçaient 24 % pour 18,5 % en 2020-2026).
+    // Test : le tableau de la 1re moitié de l'historique comparé à ce qui est arrivé dans la 2de, sur des trades
+    // réalistes (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop).
+    const n1 = acc.long[0].n, n2 = acc.long[1].n, n = n1 + n2;
+    const both = (h, k, j) => (acc.long[h][k][j] + acc.short[h][k][j]) / 2;
+    const rows = Array.from({ length: G * G }, (_, j) => [r1((both(0, 't', j) + both(1, 't', j)) / n * 100), r1((both(0, 's', j) + both(1, 's', j)) / n * 100)]);
+    let said = 0, real = 0, cells = 0;
+    for (let ia = 0; ia < G; ia++) for (let ib = 0; ib < G; ib++) {
+      if (GRID[ib] > 4 || GRID[ia] < GRID[ib] || GRID[ia] > 6 * GRID[ib]) continue;
+      const j = ia * G + ib;
+      said += both(0, 't', j) / n1 * 100;
+      real += both(1, 't', j) / n2 * 100;
+      cells++;
     }
-    out[hz].gap = r1(gap / cells); // écart moyen (en points de %) entre les deux moitiés de l'historique
+    out[hz] = { rows, n, test: { said: r1(said / cells), real: r1(real / cells), from: candles[first][0], mid: candles[mid][0] } };
   }
   return out;
 }
 
 // Interpolation dans le tableau. a, b : distances de l'objectif et du stop en jours d'agitation.
-export function hitChance(table, hz, side, a, b) {
-  const rows = table?.[hz]?.[side];
+export function hitChance(table, hz, a, b) {
+  const rows = table?.[hz]?.rows;
   if (!rows || !(a > 0) || !(b > 0)) return null;
   const G = GRID.length;
   const pos = x => {

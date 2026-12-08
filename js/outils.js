@@ -824,7 +824,7 @@ function objectifTool() {
   const sd = vol / 100 / Math.sqrt(365); // mouvement typique d'une journée (fraction)
   const tg = Math.abs(v.target / v.entry - 1) * 100, st = Math.abs(v.stop / v.entry - 1) * 100;
   const dA = Math.abs(Math.log(v.target / v.entry)) / sd, dB = Math.abs(Math.log(v.stop / v.entry)) / sd;
-  const p = hitChance(T, hz, side, dA, dB);
+  const p = hitChance(T, hz, dA, dB);
   const fee = v.fee ?? 0;
   const per100 = (pt, ps, g) => 100 * (pt / 100 * g - ps / 100 * st - 2 * fee) / st;
   const res = per100(p.target, p.stop, tg);
@@ -834,7 +834,7 @@ function objectifTool() {
   // Même stop, objectifs à 1, 2, 3, 5 et 8 fois la distance du stop : la chance baisse quand l'objectif s'éloigne.
   const ladder = [1, 2, 3, 5, 8].map(k => {
     const move = (side === 'long' ? 1 : -1) * st * k / 100;
-    const x = move > -1 ? hitChance(T, hz, side, Math.abs(Math.log(1 + move)) / sd, dB) : null;
+    const x = move > -1 ? hitChance(T, hz, Math.abs(Math.log(1 + move)) / sd, dB) : null;
     return x && { k, pt: x.target, ps: x.stop, res: per100(x.target, x.stop, st * k), out: x.outside };
   }).filter(Boolean);
   return [
@@ -849,7 +849,7 @@ function objectifTool() {
     `<h3 class="t-h3">Ce que ça implique</h3>
     <div class="t-imp"><span class="k">Plus l'objectif est loin, moins il est touché</span>
       <p><b>Ce que ça veut dire</b>Un gros ratio gain / risque ne rend pas un trade meilleur à lui seul : la chance de toucher l'objectif baisse à peu près autant que le gain monte.</p>
-      <p><b>Ce que disent nos chiffres</b>${res >= 5 ? `Sur l'historique, un trade comme celui-ci a rapporté ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. C'est peu${side === 'long' ? `, et ça vient surtout de la forte hausse du ${sym} depuis ses débuts, qui avantage tous les achats dans ces chiffres` : ''} : sans vraie raison d'entrer (un setup), ne compte pas dessus.` : res <= -5 ? `Sur l'historique, un trade comme celui-ci a perdu ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. Il faut une vraie raison d'entrer (un setup) pour faire mieux.` : "Pris au hasard d'un jour à l'autre, un trade comme celui-ci ne rapporte presque rien en moyenne. Ce qui fait gagner, c'est le moment d'entrée (un setup), pas le placement du stop et de l'objectif."}</p>
+      <p><b>Ce que disent nos chiffres</b>${res >= 5 ? `Sur l'historique, un trade comme celui-ci a rapporté ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. C'est peu : sans vraie raison d'entrer (un setup), ne compte pas dessus.` : res <= -5 ? `Sur l'historique, un trade comme celui-ci a perdu ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. Il faut une vraie raison d'entrer (un setup) pour faire mieux.` : "Pris au hasard d'un jour à l'autre, un trade comme celui-ci ne rapporte presque rien en moyenne. Ce qui fait gagner, c'est le moment d'entrée (un setup), pas le placement du stop et de l'objectif."}</p>
       <p><b>Comment t'en servir</b>Vérifie qu'un objectif n'est pas irréaliste pour le temps que tu lui laisses, et que ton stop n'est pas dans le bruit d'une seule journée.</p></div>
     <div class="t-sub">Même stop, objectif plus ou moins loin (${hz} jours, ${word.toLowerCase()} ${sym})</div>
     <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Objectif</th><th>Touché avant le stop</th><th>Pour 100 $ risqués</th></tr></thead><tbody>
@@ -859,9 +859,9 @@ function objectifTool() {
     `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
     rows([
       ['Jours testés', `${fmt(T[hz].n, 0)} jours depuis ${day(T.since)}, données Bitstamp`],
-      ['Écart entre les deux moitiés', `${fmt(T[hz].gap, 1)} point${T[hz].gap >= 2 ? 's' : ''} de % en moyenne`],
+      ['Test sur des années jamais vues', `${times(T[hz].test.said)} annoncé, ${times(T[hz].test.real)} arrivé`],
     ]),
-    note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. Mis à jour ${ago(state.outils.generatedAt)}.`),
+    note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. Le test : on construit l'outil avec les prix d'avant ${day(T[hz].test.mid)} seulement, puis on compare, pour des trades courants (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop), la chance annoncée et ce qui s'est vraiment passé ensuite. ${T[hz].test.said - T[hz].test.real > 2 ? `L'outil a été un peu trop optimiste : enlève ${fmt(Math.round(T[hz].test.said - T[hz].test.real), 0)} points au chiffre affiché pour rester prudent. ` : ''}Achats et ventes sont comptés ensemble : sinon la forte hausse passée du prix rendrait les achats trop optimistes. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. Mis à jour ${ago(state.outils.generatedAt)}.`),
   ].join('');
 }
 function objectifMethod() {
