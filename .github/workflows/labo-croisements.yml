@@ -1,0 +1,47 @@
+# Temporaire : labo 10, les indicateurs du site s'aident-ils entre eux ? Ne publie rien. À supprimer avant fusion.
+name: Labo croisements
+on:
+  push:
+    branches: [claude/project-thread-qkhb5x]
+    paths: ['scripts/lab/**', '.github/workflows/labo-croisements.yml']
+  workflow_dispatch:
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Données Binance (data.binance.vision)
+        run: |
+          mkdir -p lab-data/spot lab-data/fut zs zf
+          PAIRS="BTCUSDT ETHUSDT SOLUSDT XRPUSDT DOGEUSDT BNBUSDT LINKUSDT AVAXUSDT ADAUSDT"
+          : > us.txt; : > uf.txt
+          for s in $PAIRS; do for y in 2017 2018 2019 2020 2021 2022 2023 2024 2025 2026; do for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
+            [ "$y$m" -gt 202611 ] && continue
+            echo "https://data.binance.vision/data/spot/monthly/klines/$s/1d/$s-1d-$y-$m.zip" >> us.txt
+            [ "$y" -ge 2019 ] && echo "https://data.binance.vision/data/futures/um/monthly/fundingRate/$s/$s-fundingRate-$y-$m.zip" >> uf.txt
+            [ "$y" -ge 2020 ] && echo "https://data.binance.vision/data/futures/um/monthly/klines/$s/1d/$s-1d-$y-$m.zip" >> uf.txt
+            [ "$y$m" -ge 202106 ] && echo "https://data.binance.vision/data/futures/um/monthly/klines/$s/1h/$s-1h-$y-$m.zip" >> uf.txt
+          done; done; done
+          start=$(date -u -d 2021-09-01 +%s); end=$(date -u -d 2026-12-01 +%s)
+          for s in $PAIRS; do t=$start; while [ $t -lt $end ]; do d=$(date -u -d @$t +%F); echo "https://data.binance.vision/data/futures/um/daily/metrics/$s/$s-metrics-$d.zip" >> uf.txt; t=$((t+86400)); done; done
+          wc -l us.txt uf.txt
+          xargs -P 48 -n 1 sh -c 'curl -sf --retry 3 -o "zs/$(basename "$0")" "$0" || true' < us.txt
+          xargs -P 48 -n 1 sh -c 'curl -sf --retry 3 -o "zf/$(basename "$0")" "$0" || true' < uf.txt
+          ls zs | wc -l; ls zf | wc -l; ls zf | grep -c metrics || true
+          for z in zs/*.zip; do unzip -oq "$z" -d lab-data/spot || echo "zip KO $z"; done
+          for z in zf/*.zip; do unzip -oq "$z" -d lab-data/fut || echo "zip KO $z"; done
+      - name: Bitstamp, peur et avidité, liquidations Hyperliquid, OKX
+        run: |
+          for pair in btcusd ethusd; do s=1313000000; for k in 1 2 3 4 5 6; do
+            curl -sf --retry 3 "https://www.bitstamp.net/api/v2/ohlc/$pair/?step=86400&limit=1000&start=$s" -o lab-data/bitstamp-$pair-$k.json || echo "bitstamp KO $pair $k"
+            s=$((s+1000*86400)); sleep 1
+          done; done
+          curl -sf --retry 3 "https://api.alternative.me/fng/?limit=0&format=json" -o lab-data/fng.json || echo "fng KO"
+          curl -sf --retry 3 "https://d2v1fiwobg9w6.cloudfront.net/daily_notional_liquidated_by_coin" -o lab-data/hl-liq.json || echo "hl KO"
+          head -c 300 lab-data/hl-liq.json; echo
+          node scripts/lab/okx-fetch.mjs lab-data/okx.json || echo "okx KO"
+      - name: Labo 10
+        run: node scripts/lab/lab10.mjs lab-data
