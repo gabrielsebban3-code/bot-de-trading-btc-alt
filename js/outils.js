@@ -5,6 +5,7 @@ import { ago, esc, fmt, money, price } from './format.js';
 import { drawPanes } from './chart.js';
 import { averageEntry, compound, convert, dca, dcaProjection, num, percentile, riskReward, streaks } from './outils-lib.js';
 import { afterStats, annualFunding, changeOver, flowSummary, rankOf, rolling } from './outils-data.js';
+import { hitChance } from './objectif-lib.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 
@@ -19,7 +20,7 @@ const DEFAULTS = {
   rate: '2', months: '36', monthly: '0', goal: '50000',
   buys: JSON.stringify([['100000', '1000'], ['90000', '1000'], ['80000', '1000']]), now: '85000', avgTarget: '87000',
   convAmount: '1', convFrom: 'BTC', convTo: 'EUR',
-  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol',
+  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol', hz: '30',
 };
 
 const F = {
@@ -55,6 +56,7 @@ const F = {
   lsAsset: { label: 'Actif', choice: [['btc', 'BTC'], ['eth', 'ETH']] },
   hlAsset: { label: 'Crypto', choice: [['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL'], ['HYPE', 'HYPE']] },
   hlSort: { label: 'Trier par', choice: [['vol', 'Volume'], ['fund', 'Funding'], ['gap', 'Écart avec Binance'], ['chg7', 'Prix sur 7 jours']] },
+  hz: { label: 'Temps laissé au trade', choice: [['7', '7 jours'], ['30', '30 jours']] },
   bgKind: { label: 'Bougie', choice: [['m', 'Du mois'], ['w', 'De la semaine']], sub: ['bougie mensuelle', 'du lundi au dimanche'] },
 };
 
@@ -156,6 +158,10 @@ const TOOLS = [
     ] },
   { id: 'bougie', cat: 'proba', name: 'Bougie du mois', calc: bougieTool, method: bougieMethod, mode: 'bgKind', fields: () => ['lsAsset'],
     intro: () => `Où en est la bougie ${state.v.bgKind === 'w' ? 'de la semaine' : 'du mois'}, et ce qu'ont fait ensuite ${state.v.bgKind === 'w' ? 'les semaines passées qui en étaient' : 'les mois passés qui en étaient'} au même point : le plus haut sera-t-il dépassé ? Le plus bas cassé ? Jusqu'où le prix va-t-il en général ?` },
+  { id: 'objectif', cat: 'proba', name: 'Objectif avant le stop ?', calc: objectifTool, method: objectifMethod, fields: () => ['lsAsset', 'entry', 'stop', 'target', 'fee', 'hz'],
+    intro: () => "Pour un trade que tu prépares : la chance que le prix touche ton objectif avant ton stop. Mesuré sur tout l'historique du prix, en tenant compte de l'agitation du marché en ce moment." },
+  { id: 'fourchette', cat: 'proba', name: 'Fourchette probable', calc: fourchetteTool, method: fourchetteMethod, fields: () => ['lsAsset'],
+    intro: () => "Jusqu'où le prix peut aller dans 7 jours et dans 30 jours, d'après la façon dont il bouge en ce moment. L'outil dit de combien le prix peut bouger, jamais dans quel sens." },
 ];
 
 const state = { tool: 'dca', v: { ...DEFAULTS }, marche: null, outils: null };
@@ -800,6 +806,155 @@ function bougieMethod() {
     [`Les ${r.similar.n} plus proches`, `On garde les ${r.similar.n} ${W.units} dont les trois écarts ressemblent le plus à ceux d'aujourd'hui, puis on compte ce qui leur est arrivé ensuite : plus haut dépassé, plus bas cassé, bougie verte ou rouge, plus forte hausse et plus forte baisse.`],
     ['La fourchette du graphique', 'Pour chaque jour qui reste, on classe les prix de ces cas (rapportés au prix actuel) du plus bas au plus haut : la courbe du bas laisse 1 cas sur 10 en dessous, celle du haut 1 cas sur 10 au-dessus.'],
     ['Le test', `On refait tout ça pour chaque ${W.unit} depuis 2016 en ne regardant que le passé de ce moment-là, puis on compare les % annoncés avec ce qui est arrivé. C'est le cadre « Est-ce que ça marche ? ».`],
+  ];
+}
+
+// Objectif avant le stop ? Tableau préparé chaque heure par le script de données (js/objectif-lib.js).
+function objectifTool() {
+  const a = state.v.lsAsset;
+  const T = state.outils?.objectif?.[a];
+  const vol = state.outils?.fourchette?.[a]?.vol;
+  if (!T || !vol) return noData();
+  const v = vals(['entry', 'stop', 'target', 'fee']);
+  const hz = Number(state.v.hz);
+  if (!(v.entry > 0 && v.stop > 0 && v.target > 0)) return missing();
+  const side = v.target > v.entry && v.stop < v.entry ? 'long' : v.target < v.entry && v.stop > v.entry ? 'short' : null;
+  if (!side) return note("L'objectif et le stop doivent être de chaque côté du prix d'entrée : objectif au-dessus et stop en dessous pour un achat, l'inverse pour une vente.", 'warn-inline');
+  const sym = a.toUpperCase();
+  const sd = vol / 100 / Math.sqrt(365); // mouvement typique d'une journée (fraction)
+  const tg = Math.abs(v.target / v.entry - 1) * 100, st = Math.abs(v.stop / v.entry - 1) * 100;
+  const dA = Math.abs(Math.log(v.target / v.entry)) / sd, dB = Math.abs(Math.log(v.stop / v.entry)) / sd;
+  // Correction mesurée par le test sur des années jamais vues : si l'outil y a été trop optimiste, on baisse
+  // la chance de l'objectif dans la même proportion (le reste est réparti entre stop et « rien » comme ils le sont déjà).
+  const k = Math.min(1, T[hz].test.real / T[hz].test.said);
+  const chance = (x, y) => {
+    const c = hitChance(T, hz, x, y);
+    if (!c) return c;
+    const t = c.target * k, rest = c.stop + c.none;
+    const stop = c.stop + (c.target - t) * (rest > 0 ? c.stop / rest : 1);
+    return { ...c, target: t, stop, none: Math.max(0, 100 - t - stop) };
+  };
+  const p = chance(dA, dB);
+  const fee = v.fee ?? 0;
+  const per100 = (pt, ps, g) => 100 * (pt / 100 * g - ps / 100 * st - 2 * fee) / st;
+  const res = per100(p.target, p.stop, tg);
+  const times = x => `${fmt(Math.round(x), 0)} %`;
+  const money100 = x => `<span class="${x >= 0 ? 'up' : 'down'}">${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 0)} $</span>`;
+  const word = side === 'long' ? 'Achat' : 'Vente';
+  const ten = x => `${fmt(Math.round(x / 10), 0)} sur 10`;
+  // Verdict sur la forme du trade (distances et délai), pas sur le sens du marché.
+  const verdict = dB > 15 ? { cls: 'mid', title: 'Stop presque jamais touché', why: `Ton stop est très loin (${side === 'long' ? '−' : '+'}${fmt(st, 0)} %) : il n'a quasiment jamais été atteint. La vraie question devient : le prix atteint-il ton objectif à temps ? ${ten(p.target)} en ${hz} jours. Les autres fois, le trade reste ouvert, ni gagné ni perdu. Attention : si le prix va vraiment jusqu'au stop, tu perds beaucoup.` }
+    : dB < 1 ? { cls: 'bad', title: 'Stop trop serré', why: `Le prix bouge d'environ ${fmt(sd * 100, 1)} % par jour en ce moment : un stop à ${fmt(st, 1)} % risque d'être touché par le simple bruit du marché. Éloigne-le, et réduis la taille de ta position pour garder le même risque.` }
+    : p.target < 15 ? { cls: 'bad', title: 'Objectif peu réaliste', why: `En ${hz} jours, le prix ne va presque jamais aussi loin avant de toucher ton stop. Rapproche l'objectif ou laisse plus de temps au trade.` }
+      : res <= -10 ? { cls: 'bad', title: 'Trade défavorable', why: 'Avec ces distances, un trade comme celui-ci a perdu de l\'argent en moyenne. Change ton objectif ou ton stop.' }
+        : res >= 10 ? { cls: 'good', title: 'Trade bien construit', why: `Avec ces distances, un trade comme celui-ci a été plutôt gagnant sur l'historique. Ça ne dit pas si le prix va monter ou baisser : il te faut quand même une bonne raison d'entrer.` }
+          : { cls: 'mid', title: 'Trade équilibré', why: "Ni bon ni mauvais en soi : sur l'historique, un trade comme celui-ci est à peu près à zéro. Ce qui fera la différence, c'est ton point d'entrée (un setup)." };
+  // Même stop, objectifs à 1, 2, 3, 5 et 8 fois la distance du stop : la chance baisse quand l'objectif s'éloigne.
+  const ladder = [1, 2, 3, 5, 8].map(k => {
+    const move = (side === 'long' ? 1 : -1) * st * k / 100;
+    const x = move > -1 ? chance(Math.abs(Math.log(1 + move)) / sd, dB) : null;
+    return x && { k, pt: x.target, ps: x.stop, res: per100(x.target, x.stop, st * k), out: x.outside };
+  }).filter(l => l && !l.out && st * l.k <= 100);
+  return [
+    `<div class="t-verdict ${verdict.cls}"><span class="k">${word} ${sym} · ${hz} jours</span><b>${verdict.title}</b><p>${verdict.why}</p>
+      <div class="t-bar" role="img" aria-label="Sur 10 trades : ${ten(p.target)} à l'objectif, ${ten(p.stop)} au stop, ${ten(p.none)} sans rien toucher">
+        <span class="w" style="width:${p.target}%"></span><span class="l" style="width:${p.stop}%"></span><span class="n" style="width:${p.none}%"></span></div>
+      <p class="t-legend"><span class="w">Objectif ${times(p.target)}</span><span class="l">Stop ${times(p.stop)}</span>${p.none >= 1 ? `<span class="n">Rien en ${hz} jours ${times(p.none)}</span>` : ''}</p></div>`,
+    rows([
+      ['Ton objectif', `${side === 'long' ? '+' : '−'}${fmt(tg, 1)} %`],
+      ['Ton stop', `${side === 'long' ? '−' : '+'}${fmt(st, 1)} % · ${dB < 1 ? 'plus petit que' : `${fmt(dB, 1)} fois`} le mouvement d'une journée normale (${fmt(sd * 100, 1)} %)`],
+      ['Pour 100 $ risqués', `${money100(res)} en moyenne par trade, frais compris`],
+    ]),
+    p.outside ? note("Ton objectif ou ton stop est très loin (ou très près) par rapport à l'agitation actuelle : le chiffre est moins précis.", 'warn-inline') : '',
+    `<h3 class="t-h3">Ce que ça implique</h3>
+    <div class="t-imp"><span class="k">Plus l'objectif est loin, moins il est touché</span>
+      <p><b>Ce que ça veut dire</b>Un gros ratio gain / risque ne rend pas un trade meilleur à lui seul : la chance de toucher l'objectif baisse à peu près autant que le gain monte.</p>
+      <p><b>Ce que disent nos chiffres</b>${res >= 5 ? `Sur l'historique, un trade comme celui-ci a rapporté ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. C'est peu : sans vraie raison d'entrer (un setup), ne compte pas dessus.` : res <= -5 ? `Sur l'historique, un trade comme celui-ci a perdu ${money100(res)} pour 100 $ risqués, au hasard du jour d'entrée. Il faut une vraie raison d'entrer (un setup) pour faire mieux.` : "Pris au hasard d'un jour à l'autre, un trade comme celui-ci ne rapporte presque rien en moyenne. Ce qui fait gagner, c'est le moment d'entrée (un setup), pas le placement du stop et de l'objectif."}</p>
+      <p><b>Comment t'en servir</b>Vérifie qu'un objectif n'est pas irréaliste pour le temps que tu lui laisses, et que ton stop n'est pas dans le bruit d'une seule journée.</p></div>
+    ${ladder.length >= 2 ? `<div class="t-sub">Même stop, objectif plus ou moins loin (${hz} jours, ${word.toLowerCase()} ${sym})</div>
+    <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Objectif</th><th>Touché avant le stop</th><th>Pour 100 $ risqués</th></tr></thead><tbody>
+      ${ladder.map(l => `<tr><td class="l">${l.k} fois le stop<small>${side === 'long' ? '+' : '−'}${fmt(st * l.k, 1)} %</small></td><td class="num">${times(l.pt)}<small>stop d'abord ${times(l.ps)}</small></td><td class="num">${money100(l.res)}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    ${note(`Frais compris (${fmt(fee, 2)} % à l'entrée et à la sortie). Un trade qui ne touche ni l'objectif ni le stop en ${hz} jours est compté à zéro.`)}`,
+    `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
+    rows([
+      ['Jours testés', `${fmt(T[hz].n, 0)} jours depuis ${day(T.since)}, données Bitstamp`],
+      ['Test sur des années jamais vues', `${times(T[hz].test.said)} annoncé, ${times(T[hz].test.real)} arrivé`],
+    ]),
+    note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. Le test : on construit l'outil avec les prix d'avant ${day(T[hz].test.mid)} seulement, puis on compare, pour des trades courants (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop), la chance annoncée et ce qui s'est vraiment passé ensuite. ${k < 0.99 ? `L'outil y a été un peu trop optimiste : les chiffres affichés plus haut sont déjà baissés d'autant. ` : ''}Achats et ventes sont comptés ensemble : sinon la forte hausse passée du prix rendrait les achats trop optimistes. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. Mis à jour ${ago(state.outils.generatedAt)}.`),
+  ].join('');
+}
+function objectifMethod() {
+  return [
+    ["L'agitation du moment", "On mesure de combien le prix bouge en une journée en ce moment (même calcul que la Fourchette probable : un mélange des 30, 90 et 365 derniers jours)."],
+    ['Les distances', "Ton objectif et ton stop sont convertis en « journées d'agitation ». Un stop à 2 % quand le prix bouge de 2 % par jour est à 1 journée d'agitation."],
+    ["L'historique", "Pour chaque jour depuis 2013 (2018 pour l'ETH), on place un objectif et un stop aux mêmes distances, puis on suit les plus hauts et plus bas des jours suivants : objectif d'abord, stop d'abord, ou ni l'un ni l'autre dans le temps laissé."],
+    ['Le résultat', "On compte la part de chaque issue sur tous ces jours. Le résultat moyen part de là : gain si l'objectif est touché, perte si c'est le stop, zéro sinon, moins les frais."],
+    ['Ce que ça ne dit pas', "Le jour d'entrée est pris au hasard. Un bon setup peut faire mieux que ces chiffres : c'est justement ce qu'il doit prouver."],
+  ];
+}
+
+// Fourchette probable : préparée chaque heure par le script de données (js/fourchette-lib.js), bougies Bitstamp.
+const pm = n => `±${fmt(n, 1)} %`;
+function fourchetteTool() {
+  const f = state.outils?.fourchette?.[state.v.lsAsset];
+  if (!f?.ranges) return noData();
+  const sym = state.v.lsAsset.toUpperCase();
+  const zs = ZONES.fourchette;
+  const z = zs.find(x => x.id === f.zone);
+  const zn = f.zones[f.zone] || f.zones.all;
+  const A = f.zones.all;
+  const R7 = f.ranges[7], R30 = f.ranges[30];
+  const times = v => `${fmt(Math.round(v / 10), 0)} fois sur 10`;
+  const span = r => `<span class="down">−${fmt(r.down, 1)} %</span> à <span class="up">+${fmt(r.up, 1)} %</span>`;
+  const level = f.rank == null ? '' : f.rank > 80 ? 'élevée' : f.rank < 20 ? 'faible' : 'habituelle';
+  const typical = f.history.map(([d, v]) => [d, v * Math.sqrt(30 / 365)]);
+  const cell = (m, inn) => `${pm(m)}<small>${times(inn)} dedans</small>`;
+  const line = (label, s, cls = '') => `<tr class="${cls}"><td class="l">${label}<small>${fmt(s.days, 0)} jours${s.episodes > 1 ? `, ${s.episodes} périodes` : ''}</small></td><td class="num">${cell(s.move7, s.inside7)}</td><td class="num">${cell(s.move30, s.inside30)}</td></tr>`;
+  const d30 = zn.inside30 - A.inside30;
+  const verdict = Math.abs(d30) < 5
+    ? `Dans cette situation, le prix a fini dans la fourchette à 30 jours ${times(zn.inside30)}, comme d'habitude (${times(A.inside30)}).`
+    : `Dans cette situation, le prix a fini dans la fourchette à 30 jours ${times(zn.inside30)}, contre ${times(A.inside30)} d'habitude : elle est ${d30 < 0 ? 'souvent trop étroite' : 'plutôt large'} en ce moment.`;
+  const dirSame = Math.abs(zn.up30 - A.up30) < 8;
+  const dir = `Le sens ${dirSame ? 'ne change presque pas' : 'change un peu, mais pas assez pour s\'y fier'} : le prix était plus haut 30 jours après dans ${pc(zn.up30, 0)} des cas, contre ${pc(A.up30, 0)} tous jours confondus.`;
+  const H = f.hit;
+  return [
+    hero(`${sym} dans 7 jours : la fourchette probable`, `${px(R7.lo)} $ – ${px(R7.hi)} $`, `${span(R7)} autour du prix actuel (${px(f.price)} $). Le prix y a fini ${times(zn.inside7)} dans une situation comme aujourd'hui.`),
+    rows([
+      ['Dans 30 jours', `${px(R30.lo)} $ – ${px(R30.hi)} $ · ${span(R30)}`],
+      ["Agitation du marché", `${level}${f.rank != null ? `, plus forte que ${fmt(f.rank, 0)} % des jours de l'année passée` : ''}`],
+    ]),
+    note("La fourchette dit de combien le prix bouge en général, pas s'il va monter ou baisser. Le prix peut sortir de la fourchette, environ 3 fois sur 10 : ce n'est ni un plancher ni un plafond."),
+    chart([{ name: 'Mouvement typique sur 30 jours', cls: 'c-main', pts: typical }], { title: `${sym} : mouvement typique en 30 jours`, y: y => pm(y), x: day, dates: true }),
+    `<h3 class="t-h3">Ce que ça implique</h3>
+    ${z ? `<div class="t-imp"><span class="k">En ce moment : ${z.name}</span>
+      <p><b>Ce que ça veut dire</b>${z.means}</p><p><b>Ce qui peut arriver au prix</b>${z.price}</p><p><b>Comment t'en servir</b>${z.use}</p>
+      <p><b>Ce que disent nos chiffres</b>${verdict} ${dir}</p></div>` : ''}
+    <div class="t-sub">Toutes les zones</div>
+    <ul class="t-zones">${zs.map(x => `<li${x.id === f.zone ? ' class="on" aria-current="true"' : ''}><b>${x.name}</b><span class="r">${x.range}</span><span>${x.price}</span></li>`).join('')}</ul>
+    <div class="t-sub">De combien le prix ${state.v.lsAsset === 'eth' ? "de l'ETH" : 'du BTC'} a bougé ensuite, selon la zone (données Bitstamp depuis ${day(f.since)})</div>
+    <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Zone</th><th>7 jours après</th><th>30 jours après</th></tr></thead><tbody>
+      ${zs.map(x => line(x.name, f.zones[x.id], x.id === f.zone ? 'on' : '')).join('')}
+      ${line('Tous les jours (pour comparer)', A, 'ref')}
+    </tbody></table></div>
+    ${note("Mouvement typique : la moitié des cas a bougé moins que ce chiffre, à la hausse ou à la baisse, l'autre moitié plus. « Dedans » : combien de fois le prix a fini dans la fourchette. La zone de chaque jour est calculée avec les seules données connues ce jour-là. Le passé ne garantit pas l'avenir.")}`,
+    `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
+    rows([
+      ['Fini dans la fourchette à 7 jours', `${pc(H[7].all, 0)} des jours (${pc(H[7].h1, 0)} avant ${day(H[7].mid)}, ${pc(H[7].h2, 0)} après)`],
+      ['Fini dans la fourchette à 30 jours', `${pc(H[30].all, 0)} des jours (${pc(H[30].h1, 0)} avant ${day(H[30].mid)}, ${pc(H[30].h2, 0)} après)`],
+    ]),
+    note(`On a refait le calcul pour chacun des ${fmt(H[30].n, 0)} jours depuis ${day(H[30].from)}, avec seulement les prix connus ce jour-là, puis regardé où était le prix 7 et 30 jours plus tard. En théorie, il devrait finir dans la fourchette 68 fois sur 100 : c'est à peu près ce qu'on trouve, sur chaque moitié de l'historique. On a aussi essayé l'indice de volatilité tiré des options (DVOL de Deribit) : il ne fait pas mieux. Mis à jour ${ago(state.outils.generatedAt)}.`),
+  ].join('');
+}
+function fourchetteMethod() {
+  const f = state.outils?.fourchette?.[state.v.lsAsset];
+  if (!f) return null;
+  return [
+    ['Les données', `Les prix de clôture quotidiens ${state.v.lsAsset === 'eth' ? "de l'ETH" : 'du BTC'} sur Bitstamp depuis ${day(f.since - 365)}.`],
+    ["L'agitation", "Pour chaque jour, on mesure de combien le prix bouge d'un jour à l'autre (l'écart-type des variations quotidiennes, aussi appelé volatilité) sur les 30, 90 et 365 derniers jours. On fait un mélange : 40 % pour les 30 jours, 30 % pour les 90 jours, 30 % pour l'année. Le récent compte plus, sans oublier le long terme."],
+    ['La fourchette', "On ramène cette agitation à 7 ou 30 jours (elle grandit comme la racine carrée du temps). La fourchette va d'un écart-type sous le prix actuel à un écart-type au-dessus : en théorie, le prix y reste 68 fois sur 100."],
+    ['Les zones', "On compare l'agitation du jour à celle des 365 jours d'avant : parmi les 20 % les plus calmes, parmi les 20 % les plus agités, ou entre les deux."],
+    ['Le test', "On refait tout pour chaque jour passé avec seulement les prix connus ce jour-là, puis on compte combien de fois le prix a vraiment fini dans la fourchette. C'est le cadre « Est-ce que ça marche ? »."],
   ];
 }
 
