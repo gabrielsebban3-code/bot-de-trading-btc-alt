@@ -1,0 +1,15 @@
+# Labo temporaire (à supprimer avant fusion) : données pour le graphique des liquidations.
+name: Labo liquidations
+on:
+  push:
+    branches: [claude/project-thread-ogl590]
+    paths: ['scripts/lab/**', '.github/workflows/labo-liq.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/lab/liq-probe.mjs
