@@ -292,6 +292,7 @@ async function main() {
     // Détail pour la fiche explicative du trade (absent des trades gardés d'anciennes versions).
     why: s.why, trend: s.trend, atr: s.atr, atr4h: s.atr4h, ref: s.ref, day: s.day, halfAt: s.halfAt ?? null, exitPx: s.exitPx ?? null, exitLvl: s.exitLvl ?? null,
     sz: s.sz ?? 1, score: s.score ?? null, gros: s.gros ?? null, grosCut: s.grosCut ?? null,
+    fees: s.fees ?? null, // frais en R, déjà retirés de r (affichés sur la fiche du trade)
   });
   const history = mergeHistory(previous?.history, confirmed.map(compact), freshStart, now, UNIVERSE.map(a => a.symbol));
   const stats = detectorStats(history, now);
