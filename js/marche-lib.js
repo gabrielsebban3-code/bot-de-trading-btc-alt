@@ -56,7 +56,8 @@ const num = (v, d = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, 
 // Seuils de lecture, en un seul endroit.
 export const LIMITS = {
   stables: 0.01,      // ±1 % de stablecoins sur 30 jours
-  fundingHot: 0.03,   // funding moyen par période de 8 h, en %
+  fundingHot: 0.03,   // funding moyen par période de 8 h, en % (mêmes bornes que js/outils-zones.js)
+  fundingNeg: -0.005, // une valeur à peine sous zéro n'est pas un vrai déséquilibre
   fearLow: 25, greedHigh: 75,
   oiMove: 0.05,       // ±5 % d'open interest sur 7 jours
 };
@@ -84,8 +85,8 @@ export function signals(series) {
     const delta = old != null ? v - old : 0;
     const dir = v <= LIMITS.fearLow ? 1 : v >= LIMITS.greedHigh ? -1 : Math.abs(delta) >= 5 ? Math.sign(delta) : 0;
     out.push({ key: 'fng', label: 'Sentiment', dir,
-      text: v <= LIMITS.fearLow ? `Fear & Greed à ${v} : peur extrême, souvent proche d'un creux.`
-        : v >= LIMITS.greedHigh ? `Fear & Greed à ${v} : euphorie, souvent proche d'un sommet.`
+      text: v <= LIMITS.fearLow ? `Fear & Greed à ${v} : peur extrême. Certains y voient une occasion d'acheter, sans garantie.`
+        : v >= LIMITS.greedHigh ? `Fear & Greed à ${v} : euphorie. Certains y voient un signal de prudence, sans garantie.`
         : `Fear & Greed à ${v}, ${delta >= 0 ? '+' : ''}${delta} sur 7 jours.` });
   }
   const st = series.stables?.points;
@@ -99,9 +100,9 @@ export function signals(series) {
   const fu = series.funding?.points;
   if (fu?.length >= 3) {
     const avg = fu.slice(-3).reduce((s, p) => s + p[1], 0) / 3;
-    const dir = avg > LIMITS.fundingHot ? -1 : avg < 0 ? 1 : 0;
+    const dir = avg > LIMITS.fundingHot ? -1 : avg < LIMITS.fundingNeg ? 1 : 0;
     out.push({ key: 'funding', label: 'Levier', dir,
-      text: `Funding BTC moyen sur 3 jours : ${num(avg, 4)} % par 8 h. ${dir === -1 ? 'Trop de longs à levier : risque de purge.' : dir === 1 ? 'Les shorts paient les longs : de quoi alimenter une remontée.' : 'Levier calme.'}` });
+      text: `Funding BTC moyen sur 3 jours : ${num(avg, 4)} % par 8 h. ${dir === -1 ? 'Trop de longs à levier : risque de purge.' : dir === 1 ? 'Les shorts paient les longs : beaucoup de paris à la baisse, qui devront être rachetés si le prix monte.' : 'Levier normal.'}` });
   }
   const oi = series.oi?.points;
   const oi7 = change(oi, 7), p7 = change(btc, 7);

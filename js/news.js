@@ -88,7 +88,7 @@ function renderList() {
     const sep = d !== day ? `<div class="day">${d}</div>` : '';
     day = d;
     return sep + itemHtml(i);
-  }).join('') || `<div class="empty">${!data.items.length ? 'Aucune news pour le moment. Le fil est mis à jour toutes les 15 minutes.'
+  }).join('') || `<div class="empty">${!data.items.length ? 'Aucune news pour le moment. Le fil est mis à jour toutes les 5 minutes environ.'
     : state.theme === 'watch' ? 'Aucune news à ce niveau d\'importance sur les actifs de ta watchlist.' : 'Aucune news ne correspond à ces filtres.'}</div>`;
   $('news-more').hidden = list.length <= state.shown;
   $('news-count').textContent = `${list.length} news sur les ${data.rules.keepHours} dernières heures${list.length > shown.length ? ` · ${shown.length} affichées` : ''}`;
@@ -271,7 +271,7 @@ export function newsFocus(setups) {
 }
 
 export function newsUnavailable() {
-  const msg = 'Le fil d\'actu n\'est pas encore disponible. Il est mis à jour automatiquement toutes les 15 minutes : reviens dans quelques minutes.';
+  const msg = 'Le fil d\'actu n\'est pas encore disponible. Il est mis à jour automatiquement toutes les 5 minutes environ : reviens dans quelques minutes.';
   $('news-list').innerHTML = `<div class="empty">${msg}</div>`;
   $('resume-news').innerHTML = '<div class="soon">Actu pas encore disponible.</div>';
 }

@@ -12,6 +12,7 @@ import { attempt, fetchJson } from './lib/http.mjs';
 import { liveOpenInterest, withLive } from './lib/cryptos.mjs';
 import { agendaEvents, altSeason, capChange24h, compact, mergePoints, realCoins, SECTORS, signals, toDaily, verdict } from '../js/marche-lib.js';
 import { changeOver } from '../js/crypto-lib.js';
+import { stampSources } from '../js/fresh-lib.js';
 
 const argv = process.argv.slice(2);
 const args = Object.fromEntries(argv.flatMap((a, i) => (a.startsWith('--') ? [[a.slice(2), argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true]] : [])));
@@ -227,7 +228,9 @@ async function main() {
   }
 
   await mkdir(OUT, { recursive: true });
-  const out = { generatedAt: now.toISOString(), sample: Boolean(args.sample), sources, tiles, signals: list, verdict: verdict(list), top, altseason, sectors, agenda, series };
+  // Date de la dernière lecture réussie de chaque bloc : un bloc gardé d'un ancien passage garde aussi sa date.
+  const asOf = stampSources({ top: market, altseason: season, sectors: cats, agenda: week, global, fng, oi, funding: fu, btc }, previous?.asOf, now.toISOString());
+  const out = { generatedAt: now.toISOString(), sample: Boolean(args.sample), sources, asOf, tiles, signals: list, verdict: verdict(list), top, altseason, sectors, agenda, series };
   await writeFile(join(OUT, 'marche.json'), JSON.stringify(out));
   console.log('Sources :', sources);
   for (const [k, s] of Object.entries(series)) console.log(`${k} : ${s.points.length} jours, dernier ${s.points.at(-1)?.[1] ?? '—'}`);

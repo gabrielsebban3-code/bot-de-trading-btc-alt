@@ -34,7 +34,9 @@ export function logWeek(log = [], news, now = Date.now()) {
   return [...known.values()].sort(byWeight).slice(0, WEEKLY.maxLog);
 }
 
+// r en R, multiplié par la taille du trade (sz : 0,5 à 2 selon l'agitation), comme l'onglet Setups.
 const pct = r => `${r > 0 ? '+' : ''}${num(Math.round(r * WEEKLY.risk * 10) / 10)} %`;
+const sized = s => s.r * (s.sz ?? 1);
 const day = t => new Intl.DateTimeFormat('fr-FR', { timeZone: DIGEST.zone, weekday: 'short', day: 'numeric' }).format(new Date(t));
 
 export function buildWeekly({ setups, log, agenda = [], siteUrl = '', now = Date.now() }) {
@@ -43,13 +45,13 @@ export function buildWeekly({ setups, log, agenda = [], siteUrl = '', now = Date
   const all = [...(setups?.live || []), ...(setups?.history || [])].filter((s, k, a) => a.findIndex(x => x.id === s.id) === k);
   const closed = all.filter(s => s.outcome && s.outcome !== 'open' && s.at >= since && s.at <= now && Number.isFinite(s.r)).sort((a, b) => a.at - b.at);
   const opened = all.filter(s => s.status === 'confirmé' && s.outcome === 'open' && (s.confirmedAt ?? s.time) >= since);
-  const total = closed.reduce((sum, s) => sum + s.r, 0);
+  const total = closed.reduce((sum, s) => sum + sized(s), 0);
   const trades = [
-    ...closed.map(s => `• ${day(s.at)} · **${s.symbol}** ${s.dir === 'long' ? 'Long' : 'Short'} terminé : ${pct(s.r)}`),
+    ...closed.map(s => `• ${day(s.at)} · **${s.symbol}** ${s.dir === 'long' ? 'Long' : 'Short'} terminé : ${pct(sized(s))}`),
     ...opened.map(s => `• ${day(s.confirmedAt ?? s.time)} · **${s.symbol}** ${s.dir === 'long' ? 'Long' : 'Short'} ouvert, toujours en cours`),
   ];
   const tradeText = trades.length
-    ? [...trades, closed.length ? `**Total de la semaine : ${pct(total)} du capital**` : null].filter(Boolean).join('\n')
+    ? [...trades, closed.length ? `**Total de la semaine : ${pct(total)} du capital, frais compris**` : null].filter(Boolean).join('\n')
     : 'Aucun trade cette semaine : la stratégie attend un vrai signal.';
   const top = distinct((log || []).filter(i => i.time >= since).sort(byWeight), WEEKLY.news);
   const newsText = top.length ? top.sort((a, b) => a.time - b.time).map(i => line(i).replace(/^• /, `• ${day(i.time)} `)).join('\n') : 'Semaine calme : aucune news marquante.';

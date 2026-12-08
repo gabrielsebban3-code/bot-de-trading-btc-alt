@@ -871,7 +871,9 @@ export function priceReaction(item, bars, now = Date.now()) {
   const series = asset && bars?.[asset];
   const end = item.time + PRICE_REACTION.minutes * 60_000;
   if (!series?.length || end > now) return null;
-  const first = series.find(b => b.t <= item.time && item.time < b.t + PRICE_REACTION.barMs);
+  // Départ : la première bougie qui commence à l'heure de la news ou après (au plus 15 min plus tard), jamais celle
+  // qui la contient : son ouverture est avant la news et mêlerait ce qui s'est passé juste avant.
+  const first = series.find(b => b.t >= item.time && b.t < end);
   const last = series.filter(b => b.t < end).at(-1);
   if (!first || !last || last.t + PRICE_REACTION.barMs < end || !(first.o > 0)) return null;
   const pct = Math.round(((last.c - first.o) / first.o) * 1000) / 10;

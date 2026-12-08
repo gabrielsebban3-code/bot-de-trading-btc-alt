@@ -9,6 +9,7 @@ import { tallyText } from './marche-lib.js';
 import { newsRows, newsWhere } from './news.js';
 import { partnersBox } from './partners.js';
 import { star } from './watchlist.js';
+import { sourceLate, sourceTime } from './fresh-lib.js';
 
 const $ = id => document.getElementById(id);
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -90,6 +91,14 @@ const usd = v => `${priceText(v)} $`;
 const fundingFmt = v => `${v >= 0 ? '+' : ''}${fmt(v, 4)} %`;
 const row = (k, v, cls = '') => `<dt>${k}</dt><dd class="${cls}">${v}</dd>`;
 
+
+// Date du prix affiché quand OKX en direct ne répond pas : la vraie date des chiffres CoinGecko, avec un avertissement
+// s'ils ont plus de 3 h (source en panne), au lieu de la date du fichier.
+function priceWhen(d) {
+  const lateTxt = sourceLate(d, 'market', 'CoinGecko');
+  return lateTxt ? `<b class="down">⚠ ${esc(lateTxt)}</b>` : `mis à jour ${ago(sourceTime(d, 'market'))}`;
+}
+
 function page({ d, ratio }) {
   const m = d.market || {};
   const sym = d.symbol;
@@ -104,7 +113,7 @@ function page({ d, ratio }) {
       <span class="mono muted">${esc(sym)}</span>${m.rank ? `<span class="tag">n°${m.rank} au classement</span>` : ''}${star(sym, { text: true })}</div>
     <div class="ind-head"><span class="v num" id="cx-price">${usd(live?.last ?? m.price ?? last)}</span>
       <span class="chg num">${ch(live?.change ?? m.change24h, '24 h', 'cx-24h')}${ch(m.change7d, '7 j')}${ch(m.change30d, '30 j')}${ch(m.change1y, '1 an')}</span>
-      <span class="muted cx-when" id="cx-live">${live ? 'OKX en direct' : `mis à jour ${ago(d.generatedAt)}`}</span></div>
+      <span class="muted cx-when" id="cx-live">${live ? 'OKX en direct' : priceWhen(d)}</span></div>
     ${setup || project ? `<div class="tools cx-cross">${setup ? `<a class="chip" href="#setup/${encodeURIComponent(setup.id)}">Setup ${esc(setup.dir)} en jeu sur ${esc(sym)} →</a>` : ''}${project ? `<a class="chip" href="#projet/${encodeURIComponent(project.id)}">Fiche projet →</a>` : ''}</div>` : ''}
     <div class="box mk cx-box">
       <div class="tools" id="cx-periods" role="group" aria-label="Période"></div>

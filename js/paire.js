@@ -155,7 +155,7 @@ function manageBox(a, d, live) {
 }
 
 // Trades terminés de la paire : 3 mois pour tout le monde, 12 mois avec Premium (montrer les pertes inspire confiance).
-// Sans Premium : 3 mois au lieu de 12, et sans les signaux des dernières 24 h sur SOL et le pétrole.
+// Sans Premium : 3 mois au lieu de 12, et sans les signaux des dernières 24 h sur les paires autres que BTC et ETH.
 const shownTrades = sym => setupsData().history.filter(s => s.symbol === sym && Date.now() - s.time < historyDays() * DAY && !delayed(s));
 const doneTrades = sym => shownTrades(sym).filter(s => s.outcome !== 'open' && s.at);
 const periodText = () => (historyDays() > 100 ? '12 mois' : '3 mois');

@@ -24,7 +24,9 @@ export function rates(year) {
 }
 
 const round2 = x => Math.round(x * 100) / 100;
-export const yearOf = t => new Date(t).getUTCFullYear();
+// Année fiscale d'une opération, à l'heure de Paris : une vente le 1er janvier à 0 h 30 compte pour la nouvelle année.
+const PARIS_YEAR = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric' });
+export const yearOf = t => Number(PARIS_YEAR.format(new Date(t)));
 export const dayOf = t => Math.floor(t / DAY) * DAY;
 
 // Nombre saisi en français ou en anglais : « 1 234,56 », « 1,234.56 », « 0,5 », « €12.30 ».

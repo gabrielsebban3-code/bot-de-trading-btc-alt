@@ -206,3 +206,10 @@ test('build-prix : prix en euros depuis 2018, puis seulement les derniers jours 
   await run('--out', two, '--previous', join(one, 'prix'));
   assert.equal(await readFile(join(two, 'prix', 'BTC.json'), 'utf8'), await readFile(join(one, 'prix', 'BTC.json'), 'utf8'));
 });
+
+test('année fiscale à l\'heure de Paris : 1er janvier 0 h 30 = nouvelle année', async () => {
+  const { yearOf } = await import('../js/fiscal-lib.js');
+  assert.equal(yearOf(Date.UTC(2025, 11, 31, 23, 30)), 2026); // 0 h 30 à Paris le 1er janvier 2026
+  assert.equal(yearOf(Date.UTC(2025, 11, 31, 22, 30)), 2025); // 23 h 30 à Paris
+  assert.equal(yearOf(Date.UTC(2025, 6, 1)), 2025);
+});

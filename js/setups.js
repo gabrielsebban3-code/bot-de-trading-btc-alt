@@ -1,6 +1,7 @@
 // Onglets Setups et Historique : 3 indicateurs dans le sens de la tendance (9 cryptos et le Brent), fiche détaillée avec graphique, bilan sur 12 mois.
 // Catégorie Court terme : mêmes règles, tendance sur bougies de 4 h (data/setups-court.json).
 import { ago, esc, fmt } from './format.js';
+import { fundingZone } from './outils-zones.js';
 import { linkedNews, linkedText } from './news.js';
 import { watchlist } from './watchlist.js';
 import { mountLegs, showLegs } from './jambe.js';
@@ -112,7 +113,7 @@ export function newsLink(s, tag = 'a') {
   return `<${tag} class="link"${href}><b>News liée</b> · ${esc(linkedText(n, s.dir))}</${tag}>`;
 }
 
-// Signal pas encore visible sans Premium (SOL et pétrole : 24 h de retard) : carte fermée, sans entrée ni stop.
+// Signal pas encore visible sans Premium (paires autres que BTC et ETH : 24 h de retard) : carte fermée, sans entrée ni stop.
 function lockedCard(s) {
   const a = asset(s.symbol);
   return `<a class="card setup locked" href="#premium">
@@ -244,7 +245,7 @@ function expectBox() {
   return `<div class="box expect"><b>Ce qu'on peut attendre${court ? ' du court terme' : ''}</b>
     <ul>${key.join('')}</ul>
     ${more.length ? `<details class="more"><summary>Tous les chiffres du test</summary><ul>${more.join('')}</ul></details>` : ''}
-    <p class="sm muted">Résultats passés, pas une promesse. Le pétrole n'a pas assez d'historique pour ce test. Ceci n'est pas un conseil financier.</p></div>`;
+    <p class="sm muted">Résultats de tests passés, faits à part en novembre 2026 : ils ne sont pas recalculés automatiquement, et ce n'est pas une promesse. La seule mesure indépendante, c'est le journal des vrais signaux plus haut. Le pétrole n'a pas assez d'historique pour ce test. Ceci n'est pas un conseil financier.</p></div>`;
 }
 
 // Catégorie Court terme : radar, signaux en jeu et bilan, depuis data/setups-court.json.
@@ -268,7 +269,7 @@ function renderCourt() {
     const wins = done.filter(s => s.r > 0).length;
     const rows = done.slice(0, 30).map(s => `<tr><td class="l">${parisDay(s.time)}</td><td class="l"><b class="mono">${esc(s.symbol)}</b></td><td class="l">${esc(data.detectors[s.detector])}</td><td class="l">${dirTag(s.dir)}</td><td class="n">${px(s.entry)}</td><td class="l"><span class="tag ${outcomeCls(s)}">${OUTCOME[s.outcome][0]}</span></td><td class="n ${s.r > 0 ? 'up' : s.r < 0 ? 'down' : ''}">${cap(s.r, s)}</td></tr>`).join('');
     document.getElementById('court-bilan').innerHTML = `<p class="wait-sum">Sur les ${historyDays() > 100 ? '12 derniers mois' : '3 derniers mois'} : <b>${done.length} trades terminés</b>, ${wins} gagnant${wins > 1 ? 's' : ''},
-      <b class="${total > 0 ? 'up' : total < 0 ? 'down' : ''}">${cap(total)} du capital</b> au total, avant frais.</p>
+      <b class="${total > 0 ? 'up' : total < 0 ? 'down' : ''}">${cap(total)} du capital</b> au total, frais compris.</p>
       ${rows ? `<div class="tbl"><table><thead><tr><th class="l">Date</th><th class="l">Paire</th><th class="l">Signal</th><th class="l">Sens</th><th>Entrée</th><th class="l">Résultat</th><th>Capital</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
   });
 }
@@ -364,6 +365,9 @@ export function trackRecord(history, now = Date.now()) {
 
 const dayFr = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
 
+// « +1,2 % du capital » en gras et en couleur, à partir d'un total en R de base.
+const signedCap = total => { const x = total * (data.rules.riskPct ?? 1); return `<b class="${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : x < 0 ? '−' : ''}${fmt(Math.abs(x), 1)} % du capital</b>`; };
+
 // Encadré de confiance : les vrais signaux (journal figé), le bilan rejoué sur 12 mois et le risque total en cours.
 function renderTrack() {
   const el = document.getElementById('setups-track');
@@ -390,9 +394,9 @@ function renderTrack() {
     const since = dayFr(j.start);
     const body = !j.signals ? `aucun signal publié depuis le ${since}. Le prochain sera noté ici.`
       : !j.done ? `${j.signals} ${j.signals > 1 ? 'signaux' : 'signal'} publié${j.signals > 1 ? 's' : ''} depuis le ${since}, encore en cours.`
-        : `depuis le ${since} : <b>${j.signals} ${j.signals > 1 ? 'signaux' : 'signal'}</b>, ${j.done} terminé${j.done > 1 ? 's' : ''} dont ${j.wins} gagnant${j.wins > 1 ? 's' : ''}, <b class="${j.total > 0 ? 'up' : j.total < 0 ? 'down' : ''}">${j.total > 0 ? '+' : j.total < 0 ? '−' : ''}${fmt(Math.abs(j.total * risk), 1)} % du capital</b>${j.open ? `, ${j.open} encore en cours` : ''}.`;
+        : `depuis le ${since} : <b>${j.signals} ${j.signals > 1 ? 'signaux' : 'signal'}</b>, ${j.done} terminé${j.done > 1 ? 's' : ''} dont ${j.wins} gagnant${j.wins > 1 ? 's' : ''}, ${signedCap(j.total)} au prix du signal${j.reader ? `, ${signedCap(j.reader.total)} au prix affiché quand le site l'a publié` : ''}, frais compris${j.open ? `. ${j.open} encore en cours` : ''}.`;
     parts.push(`<p><b>Les vrais signaux</b> : ${body}${j.done < MIN_TRADES ? ` <span class="muted">Il faut au moins ${MIN_TRADES} trades terminés pour juger (${j.done}/${MIN_TRADES}).</span>` : ''}</p>`);
-    notes.push(`<b>Les vrais signaux</b> sont notés au moment où le site les publie : prix d'entrée, stop et taille. Ils ne sont plus jamais recalculés, même si les règles changent. C'est la seule vraie preuve.${j.orphans ? ` ${j.orphans} trade${j.orphans > 1 ? 's' : ''} n'${j.orphans > 1 ? 'ont' : 'a'} pas pu être suivi${j.orphans > 1 ? 's' : ''} jusqu'au bout et ne compte${j.orphans > 1 ? 'nt' : ''} pas.` : ''}`);
+    notes.push(`<b>Les vrais signaux</b> sont notés au moment où le site les publie : prix d'entrée, stop et taille. Ils ne sont plus jamais recalculés, même si les règles changent. C'est la seule vraie preuve. Le signal est calculé à la clôture d'une bougie d'une heure, mais le site ne le publie que 20 minutes à 1 heure plus tard : « au prix affiché quand le site l'a publié » est ce qu'aurait obtenu quelqu'un qui entre à ce moment-là, avec le même stop et une taille calculée sur sa vraie distance au stop. Frais de la plateforme comptés : 0,05 % du montant à l'entrée et à la sortie.${j.missed ? ` ${j.missed} signal${j.missed > 1 ? 's' : ''} avai${j.missed > 1 ? 'en' : ''}t déjà dépassé ${j.missed > 1 ? 'leur' : 'son'} stop à la publication : impossible à prendre.` : ''}${j.orphans ? ` ${j.orphans} trade${j.orphans > 1 ? 's' : ''} n'${j.orphans > 1 ? 'ont' : 'a'} pas pu être suivi${j.orphans > 1 ? 's' : ''} jusqu'au bout et ne compte${j.orphans > 1 ? 'nt' : ''} pas.` : ''}`);
   }
 
   // 3. Le bilan rejoué avec les règles actuelles (utile, mais ce n'est pas du vrai).
@@ -403,7 +407,7 @@ function renderTrack() {
       ? ` <b>En ce moment : ${st.n} stops d'affilée</b>${st.since ? ` depuis le dernier gain du ${day}` : ''} (<b class="down">${cap(st.sum)}</b>).`
       : st.n >= 2 && st.kind === 'win' ? ` <b>En ce moment : ${st.n} gains d'affilée</b>.` : '';
     parts.push(`<p><b>Rejoué sur 12 mois</b> : ${t.n} trades terminés, ${t.wins} gagnants, <b class="${t.total > 0 ? 'up' : t.total < 0 ? 'down' : ''}">${cap(t.total)} du capital</b>.${serie}</p>`);
-    notes.push(`<b>Rejoué sur 12 mois</b> applique les règles d'aujourd'hui au passé. Il est recalculé à chaque mise à jour : il montre comment la méthode se comporte, pas ce qu'elle a vraiment donné.${st.n >= 3 && st.kind === 'loss' ? ' Les séries de stops sont normales pour cette méthode : la plupart des trades perdent un peu, quelques-uns gagnent beaucoup.' : st.n >= 2 && st.kind === 'win' ? ' Les séries de stops reviennent toujours : garde le même risque.' : ''}`);
+    notes.push(`<b>Rejoué sur 12 mois</b> applique les règles d'aujourd'hui au passé, au prix exact de chaque signal, frais compris. Il est recalculé à chaque mise à jour : il montre comment la méthode se comporte, pas ce qu'elle a vraiment donné. Les réglages ont été choisis en connaissant une partie de cette période : le vrai résultat sera sans doute moins bon.${st.n >= 3 && st.kind === 'loss' ? ' Les séries de stops sont normales pour cette méthode : la plupart des trades perdent un peu, quelques-uns gagnent beaucoup.' : st.n >= 2 && st.kind === 'win' ? ' Les séries de stops reviennent toujours : garde le même risque.' : ''}`);
   }
 
   if (data.rules.frozenUntil) {
@@ -547,12 +551,12 @@ function renderHistory() {
   const since = Math.min(...Object.values(data.freshStart || {}).filter(Boolean));
   const days = historyDays();
   const from = Date.now() - days * 86_400_000;
-  // Les signaux encore cachés sans Premium (moins de 24 h sur SOL et le pétrole) ne comptent pas encore.
+  // Les signaux encore cachés sans Premium (moins de 24 h sur les paires autres que BTC et ETH) ne comptent pas encore.
   const shown = data.history.filter(s => s.time >= from && !delayed(s));
   const stats = isPremium() ? data.stats : statsOf(shown, data.detectors, from);
   document.getElementById('history-period').textContent = days > 100 ? '12 derniers mois' : '3 derniers mois';
   document.getElementById('history-more').hidden = isPremium();
-  document.getElementById('history-sub').textContent = `Un trade est gagnant s'il finit en gain. La moitié est prise quand le gain atteint ${data.rules.partialR ?? 5} fois le risque, le reste sort quand une journée clôture au-delà du plus bas (ou du plus haut pour un short) des ${data.rules.exitDays ?? 7} derniers jours. `
+  document.getElementById('history-sub').textContent = `Un trade est gagnant s'il finit en gain. La moitié est prise quand le gain atteint ${data.rules.partialR ?? 5} fois le risque, le reste sort quand une journée clôture au-delà du plus bas (ou du plus haut pour un short) des ${data.rules.exitDays ?? 7} derniers jours. Les résultats comptent les frais d'OKX (0,05 % à l'entrée et à la sortie) et partent du prix exact du signal : en pratique, tu entres un peu plus tard. `
     + (Number.isFinite(since) ? `Calculé sur les bougies OKX depuis le ${new Date(since).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' })}.` : '');
   document.getElementById('history-body').innerHTML = keys.map(k => {
     const s = stats[k];
@@ -608,7 +612,7 @@ export function contextItems(a) {
   if (c.gros) {
     const hot = c.gros >= (data.rules.grosMax ?? 1.65);
     out.push(ctxItem('gros', 'Gros traders : achats pour 1 vente (Binance, hier soir)', `${fmt(c.gros, 2)} pour 1`,
-      hot ? (a.radar?.dir === 'short' ? 'Ils sont déjà très acheteurs. La règle ne joue que pour les achats : en ce moment, le bot cherche des ventes.' : 'Ils sont déjà très acheteurs. Un achat maintenant arrive souvent tard : le bot le prend avec moitié moins de risque.')
+      hot ? (a.radar?.dir === 'short' ? 'Ils sont déjà très acheteurs. La règle ne joue que pour les achats : en ce moment, le bot cherche des ventes.' : 'Ils sont déjà très acheteurs. Dans les tests, les achats pris dans ce cas ont très peu rapporté : le bot les prend avec moitié moins de risque.')
         : c.gros < 1 ? 'Ils sont plutôt vendeurs.' : 'Ils sont un peu plus acheteurs que vendeurs, sans excès.', hot ? 'down' : ''));
   }
   if (c.oi) out.push(ctxItem('oi', 'Positions ouvertes sur 24 h (open interest OKX)', `${c.oi.ch1 === null ? '—' : pctPlain(c.oi.ch1)}`,
@@ -618,7 +622,8 @@ export function contextItems(a) {
   if (c.taker) out.push(ctxItem('taker', 'Part des achats pressés sur 24 h (OKX)', `${fmt(c.taker * 100, 0)} %`,
     c.taker >= 0.53 ? 'Les acheteurs pressés dominent.' : c.taker <= 0.47 ? 'Les vendeurs pressés dominent.' : 'Équilibre entre acheteurs et vendeurs pressés.'));
   if (c.funding !== undefined && c.funding !== null) out.push(ctxItem('funding', 'Funding moyen sur 7 jours (OKX)', `${sgn(c.funding)}${fmt(Math.abs(c.funding) * 100, 4)} %`,
-    c.funding > 0.0002 ? 'Les acheteurs paient cher pour rester : beaucoup de paris à la hausse.' : c.funding < 0 ? 'Les vendeurs paient : beaucoup de paris à la baisse.' : 'Normal.', c.funding > 0.0002 ? 'down' : ''));
+    { tres: 'Les acheteurs paient cher pour rester : beaucoup de paris à la hausse.', charge: 'Les acheteurs paient un peu plus que d\'habitude : plus de paris à la hausse.', neg: 'Les vendeurs paient : beaucoup de paris à la baisse.', calme: 'Normal (le taux de base est +0,01 % par 8 h).' }[fundingZone(c.funding * 100)],
+    fundingZone(c.funding * 100) === 'tres' ? 'down' : ''));
   if (g.fng) out.push(ctxItem('fng', 'Peur et avidité (tout le marché)', `${g.fng.value} / 100`,
     `${g.fng.value >= 75 ? 'Avidité extrême' : g.fng.value >= 55 ? 'Avidité' : g.fng.value > 45 ? 'Neutre' : g.fng.value > 25 ? 'Peur' : 'Peur extrême'}${g.fng.week !== null ? ` (${g.fng.week} il y a une semaine)` : ''}.`));
   const dv = g.dvol?.[a.symbol === 'ETH' ? 'ETH' : 'BTC'];
@@ -628,7 +633,7 @@ export function contextItems(a) {
   if (z?.top?.length) {
     const near = [...z.top].sort((x, y) => Math.abs(x.distance) - Math.abs(y.distance))[0];
     out.push(ctxItem('zones', `Prix les plus échangés (${z.days} derniers jours)`, `${px(near.price)}`,
-      `Zone la plus proche à ${pctPlain(near.distance)} du prix. ${z.top.length > 1 ? `Autres : ${z.top.filter(x => x !== near).map(x => px(x.price)).join(', ')}. ` : ''}Le prix ralentit souvent dans ces zones.`));
+      `Zone la plus proche à ${pctPlain(near.distance)} du prix. ${z.top.length > 1 ? `Autres : ${z.top.filter(x => x !== near).map(x => px(x.price)).join(', ')}. ` : ''}Ce sont les prix où il s'est le plus échangé ces 30 derniers jours.`));
   }
   return out;
 }

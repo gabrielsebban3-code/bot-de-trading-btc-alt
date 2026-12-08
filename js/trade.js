@@ -30,7 +30,7 @@ export async function renderSetup(id) {
     el.innerHTML = '<div class="box"><div class="empty">Ce trade n\'est plus dans l\'historique (il a plus d\'un an). Les autres trades sont dans l\'<a href="#historique">historique</a>.</div></div>';
     return;
   }
-  // Sans Premium : signaux récents sur SOL et le pétrole cachés 24 h, trades de plus de 3 mois fermés.
+  // Sans Premium : signaux récents sur les paires autres que BTC et ETH cachés 24 h, trades de plus de 3 mois fermés.
   if (delayed(s) || tooOld(s)) {
     current = null;
     el.innerHTML = `<div class="ph"><h1>${esc(s.symbol)} · trade ${delayed(s) ? 'tout récent' : `du ${dayOf(s.time)}`}</h1></div>
@@ -170,6 +170,12 @@ function storyBox(s, a) {
   return `<div class="box"><h2>3. Ce qui s'est passé</h2><ol class="tr-steps">${steps.map(([t, text]) => `<li><span class="muted">${t ? when(t) : ''}</span><span>${text}</span></li>`).join('')}</ol></div>`;
 }
 
+// Gain du milieu des trades gagnants des 12 derniers mois (médiane, en R), s'il y en a assez pour que ça veuille dire quelque chose.
+function midWin(data) {
+  const wins = (data?.history || []).filter(t => t.outcome !== 'open' && t.r > 0).map(t => t.r).sort((a, b) => a - b);
+  return wins.length >= 10 ? wins[wins.length >> 1] : null;
+}
+
 // 4. Le résultat et son calcul, en % du capital.
 function resultBox(s, a) {
   capS = s;
@@ -178,17 +184,20 @@ function resultBox(s, a) {
   if (s.status === 'en cours') return '';
   const open = s.outcome === 'open';
   const r = open ? liveR(s, a) : s.r;
+  // Résultat d'un trade terminé : net des frais de la plateforme (s.fees, en R). Trade en cours : mouvement du prix seul.
+  const fees = open ? 0 : s.fees ?? 0;
+  const feeTxt = fees ? ` Frais de la plateforme compris (${capOf(-fees)}).` : '';
   // Avec l'objectif atteint : la 1re moitié rapporte P/2 % du capital, la 2e moitié le reste.
-  const firstHalf = P / 2, second = r - firstHalf;
+  const firstHalf = P / 2, second = r + fees - firstHalf;
   let how;
-  if (s.tpHit) how = `1re moitié vendue à l'objectif : ${capOf(firstHalf)}. 2e moitié ${open ? 'en ce moment' : 'vendue à la sortie'} : ${capOf(second)}. Total : <b>${capOf(r)}</b> du capital.`;
-  else if (open) how = `Le prix a bougé de ${capOf(r)} du capital depuis l'entrée.`;
-  else if (s.outcome === 'sl') how = `Le stop a été touché avant l'objectif : on perd ce qui était prévu, ${capOf(-1).replace('-', '')} du capital, pas plus.`;
-  else how = `Tout est vendu avant l'objectif : ${capOf(r)} du capital.`;
+  if (s.tpHit) how = `1re moitié vendue à l'objectif : ${capOf(firstHalf)}. 2e moitié ${open ? 'en ce moment' : 'vendue à la sortie'} : ${capOf(second)}. Total : <b>${capOf(r)}</b> du capital.${feeTxt}`;
+  else if (open) how = `Le prix a bougé de ${capOf(r)} du capital depuis l'entrée (avant frais).`;
+  else if (s.outcome === 'sl') how = `Le stop a été touché avant l'objectif : ${capOf(r)} du capital. Le risque prévu était ${capOf(-1).replace(/^[-−]/, '')}${r + fees < -1.005 ? ' : le prix a sauté par-dessus le stop, la sortie s\'est faite plus bas (plus haut pour un short)' : ''}.${feeTxt}`;
+  else how = `Tout est vendu avant l'objectif : ${capOf(r)} du capital.${feeTxt}`;
   return `<div class="box"><h2>4. ${open ? 'Résultat en ce moment' : 'Résultat'}</h2>
     <p class="tr-big ${r > 0 ? 'up' : r < 0 ? 'down' : ''}">${capOf(r)} <small class="muted">du capital</small></p>
     <p class="txt">${how}</p>
-    <p class="txt muted">À retenir : quand ça rate, on perd le risque prévu (autour de 1 % du capital). Quand ça marche, on gagne souvent 5 fois plus. ${data?.expect?.winRate ? `Environ ${Math.round((1 - data.expect.winRate) * 10)} trades sur 10 perdent` : 'La plupart des trades perdent'}, mais les gagnants rapportent plus que toutes ces petites pertes.</p></div>`;
+    <p class="txt muted">À retenir : quand ça rate, on perd le risque prévu (${pctTxt(riskOf(s))} % du capital pour ce trade), plus les frais. Quand ça marche, ${midWin(data) ? `le gain typique des trades gagnants est d'environ ${fmt(midWin(data), 1)} fois le risque` : 'on gagne plusieurs fois le risque'}. ${data?.expect?.winRate ? `Environ ${Math.round((1 - data.expect.winRate) * 10)} trades sur 10 perdent` : 'La plupart des trades perdent'}, mais les gagnants rapportent plus que toutes ces petites pertes.</p></div>`;
 }
 
 // Graphique du trade : bougies 4h autour du trade (journalières s'il est trop ancien), niveaux du plan.

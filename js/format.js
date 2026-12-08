@@ -16,9 +16,11 @@ export function money(n) {
   return `${fmt(n, 0)} $`;
 }
 
+// Prix : 2 décimales au-dessus de 1 $, sinon 4 chiffres significatifs (0,0000123 $ ne devient pas « 0,0000 »).
 export function price(n) {
-  if (n === null || n === undefined) return '—';
-  return fmt(n, n >= 1000 ? 0 : n >= 1 ? 2 : 4);
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+  const a = Math.abs(n);
+  return fmt(n, a >= 1000 ? 0 : a >= 1 ? 2 : a > 0 ? Math.min(10, 3 - Math.floor(Math.log10(a))) : 2);
 }
 
 // Variation en % colorée. `ratio` = true quand la valeur est une fraction (0,12 = +12 %).
@@ -27,7 +29,9 @@ export function pct(n, ratio = true) {
   const v = ratio ? n * 100 : n;
   // Arrondi d'abord : -0,04 % s'affiche « 0,0 % » (neutre), pas « -0,0 % » en rouge.
   const r = Math.abs(v) >= 1000 ? v : Number(v.toFixed(Math.abs(v) < 10 ? 1 : 0)) || 0;
-  const shown = Math.abs(r) >= 1000 ? `${fmt(r / 100, 0)}×` : `${fmt(r, Math.abs(v) < 10 ? 1 : 0)} %`;
+  // Au-delà de +1 000 % : le prix est multiplié par (1 + r/100). +1 500 % = « ×16 », pas « 15× ».
+  if (r >= 1000) return `<span class="up">×${fmt(1 + r / 100, 0)}</span>`;
+  const shown = `${fmt(r, Math.abs(v) < 10 ? 1 : 0)} %`;
   return `<span class="${r > 0 ? 'up' : r < 0 ? 'down' : 'muted'}">${r > 0 ? '+' : ''}${shown}</span>`;
 }
 

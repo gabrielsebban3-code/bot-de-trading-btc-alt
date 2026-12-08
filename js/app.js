@@ -157,7 +157,7 @@ async function load() {
   refreshAccount([...new Set([...known.assets.keys(), ...known.projects.keys()])].sort());
   ticker();
   // Bandeau « Le site a du retard » si setups, marché ou actu sont trop vieux (et « mis à jour il y a… » en haut).
-  watchFreshness({ setups: setups?.generatedAt, marche: marche?.generatedAt, news: news?.generatedAt, projects: projects?.generatedAt });
+  watchFreshness({ setups: setups?.generatedAt, marche: marche?.generatedAt, outils: outils?.generatedAt, news: news?.generatedAt, projects: projects?.generatedAt });
   route();
 
   const brent = setups?.assets.find(a => a.symbol === 'BZ');
@@ -190,7 +190,8 @@ function showProjects(projects) {
 // Nom, dernier prix et lien d'un actif suivi.
 function assetInfo(s) {
   const p = known.projects.get(s), a = known.assets.get(s), setup = known.live.get(s);
-  const q = quotes.get(s) || (p ? { last: p.price, change: p.change24h } : a ? { last: a.price, change: a.change24h } : null);
+  // Variation des projets en % (CoinGecko : 18,9 = +18,9 %) ; celle des marchés des setups et d'OKX en fraction (0,189).
+  const q = quotes.get(s) || (p ? { last: p.price, change: p.change24h == null ? null : p.change24h / 100 } : a ? { last: a.price, change: a.change24h } : null);
   return {
     name: p?.name || (a && a.name !== s ? a.name : ''),
     last: q?.last ?? null, change: q?.change ?? null,
@@ -207,7 +208,7 @@ async function quote(s) {
       const r = await fetch(`https://www.okx.com/api/v5/market/ticker?instId=${id}`).then(x => x.json());
       const t = r.data?.[0];
       if (t) return { last: Number(t.last), change: Number(t.last) / Number(t.open24h) - 1 };
-    } catch { return null; } // OKX injoignable : le dernier prix des données du site prend le relais
+    } catch { /* erreur réseau sur ce marché : on essaie le suivant, puis le dernier prix des données du site */ }
   }
   return null;
 }

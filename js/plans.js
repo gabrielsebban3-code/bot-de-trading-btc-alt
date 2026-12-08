@@ -18,9 +18,9 @@ const FREE = [
 ];
 const PREMIUM = [
   ['Tout ce qu\'il y a dans le gratuit'],
-  ['Setups en direct sur <b>toutes les paires</b> (SOL et pétrole compris)'],
+  ['Setups en direct sur <b>toutes les paires</b> (gratuit : BTC et ETH en direct, les autres 24 h plus tard)'],
   ['Historique et bilan des setups sur <b>12 mois</b>'],
-  ['<b>Scanner</b> : la méthode des setups sur les 80 cryptos les plus échangées, toutes les heures'],
+  ['<b>Scanner</b> : une méthode plus simple que les Setups (bougies 4 h, non testée) sur les 80 cryptos les plus échangées, toutes les heures'],
   ['<b>Calculateur d\'impôts crypto</b> : ton gain, l\'impôt de chaque année et les cases de ta déclaration'],
   [`Jusqu'à <b>${ALERTS.premium}</b> alertes de prix`],
   ['Alertes sur Discord, même quand le site est fermé', true],

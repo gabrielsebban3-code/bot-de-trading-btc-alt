@@ -13,6 +13,7 @@ import { candlesFromOkx, cleanLink, excerpt, fundingHistory, liveOpenInterest, s
 import { decode } from './lib/news.mjs';
 import { DAY, mergePoints, realCoins, toDaily } from '../js/marche-lib.js';
 import { coinSignals, per8h, ratioToBtc } from '../js/crypto-lib.js';
+import { stampSources } from '../js/fresh-lib.js';
 
 const argv = process.argv.slice(2);
 const args = Object.fromEntries(argv.flatMap((a, i) => (a.startsWith('--') ? [[a.slice(2), argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true]] : [])));
@@ -282,6 +283,11 @@ async function main() {
       longShort: deriv ? (deriv.longShort.length ? deriv.longShort : prev?.longShort || []) : [],
       about: info,
       sources,
+      // Date de la dernière lecture réussie de chaque partie : une partie gardée d'un ancien passage garde sa date.
+      asOf: stampSources({
+        market: mk.ok ? mk.value.get(coin.id) : null, candles: d1R.ok ? d1R.value : null, h4: h4R.ok ? h4R.value : null,
+        funding: deriv?.funding, oi: deriv?.oi, longShort: deriv?.longShort,
+      }, prev?.asOf, now.toISOString()),
     };
     if (!out.candles.d1.length) { console.log(`${sym} : pas de bougies, pas de fiche.`); continue; }
     await writeFile(join(OUT, `${coin.id}.json`), JSON.stringify(out));

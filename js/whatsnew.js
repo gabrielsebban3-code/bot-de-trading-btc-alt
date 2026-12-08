@@ -14,7 +14,7 @@ export function since(lastSeen, now = Date.now()) {
 }
 
 // Retourne les nouveautés, la plus récente d'abord : { time, kind, title, detail, href, tone }.
-// hide : signaux encore cachés à ce membre (sans Premium, 24 h de retard sur SOL et le pétrole).
+// hide : signaux encore cachés à ce membre (sans Premium, 24 h de retard sur les paires autres que BTC et ETH).
 export function whatsNew({ setups, news, list, from, projectSymbol = () => null, limit = 12, hide = () => false }) {
   const out = [];
   const watched = new Set(list);

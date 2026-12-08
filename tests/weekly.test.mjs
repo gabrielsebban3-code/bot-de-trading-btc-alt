@@ -52,3 +52,14 @@ test('semaine vide : messages clairs, pas de bloc « semaine prochaine » sans a
   assert.match(w.embeds[0].fields[0].value, /Aucun trade cette semaine/);
   assert.match(w.embeds[0].fields[1].value, /Semaine calme/);
 });
+
+test('bilan : la taille du trade compte, comme sur le site (stop à taille 0,5 = −0,5 %)', () => {
+  const setups = { live: [], history: [
+    { id: 'a', symbol: 'ETH', dir: 'long', outcome: 'exit', at: d(3), r: 3, sz: 2 },
+    { id: 'b', symbol: 'BTC', dir: 'short', outcome: 'sl', at: d(1), r: -1.04, sz: 0.5 },
+  ] };
+  const [trades] = buildWeekly({ setups, log: [], now }).embeds[0].fields;
+  assert.match(trades.value, /\*\*ETH\*\* Long terminé : \+6 %/);
+  assert.match(trades.value, /\*\*BTC\*\* Short terminé : -0,5 %/);
+  assert.match(trades.value, /Total de la semaine : \+5,5 % du capital, frais compris/);
+});
