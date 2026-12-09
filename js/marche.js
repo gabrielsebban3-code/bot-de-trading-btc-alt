@@ -1,22 +1,16 @@
-// Onglet Marché : chiffres clés, lecture de la direction, graphique à courbes au choix et plus grosses cryptos.
-// Le graphique empile des panneaux qui partagent l'axe du temps (comme les indicateurs sous un graphique de trading) :
-// chaque courbe garde sa propre échelle, sans double axe.
+// Onglet Marché : chiffres clés, lecture de la direction, graphique en bougies (js/mkchart.js) et plus grosses cryptos.
+// Les fiches indicateur (#indicateur/<clé>) gardent le graphique à courbes de js/chart.js.
 import { esc, fmt, money, pct, price } from './format.js';
 import { DAY, seasonText, sma, sortTop, tallyText } from './marche-lib.js';
 import { drawPanes } from './chart.js';
+import { mountMkChart } from './mkchart.js';
 import { sourceLate } from './fresh-lib.js';
 
 const $ = id => document.getElementById(id);
 const PERIODS = [['3 mois', 91], ['6 mois', 182], ['1 an', 365], ['3 ans', 1095]];
-const ASSETS = [['btc', 'BTC'], ['eth', 'ETH'], ['sol', 'SOL']];
-// Courbes qu'on peut cocher, dans l'ordre d'affichage. Le prix est toujours affiché.
-const TOGGLES = [
-  ['ma50', 'Moyenne 50 j'], ['ma200', 'Moyenne 200 j'], ['fng', 'Fear & Greed'],
-  ['stables', 'Stablecoins'], ['funding', 'Funding BTC'], ['oi', 'Open interest BTC'],
-];
 const STORE = 'dinexo-marche';
 let data = null;
-let state = { asset: 'btc', days: 365, on: TOGGLES.map(t => t[0]) };
+let state = {};
 try { state = { ...state, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* stockage indisponible */ }
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { /* stockage indisponible */ } };
 
@@ -117,11 +111,8 @@ export function initMarche(d) {
   agenda(d.agenda);
   season(d.altseason, d.top || []);
   sectors(d.sectors);
-  controls();
-  chart();
+  mountMkChart($('mk-box'), d);
   top(d.top || []);
-  let w = 0;
-  new ResizeObserver(() => { const nw = $('mk-chart').clientWidth; if (nw !== w) { w = nw; chart(); } }).observe($('mk-chart'));
 }
 
 // Bloc dont la source ne répond plus depuis plus de 3 h : les anciens chiffres restent, avec un avertissement.
@@ -222,49 +213,6 @@ document.addEventListener('click', e => {
   save();
   sectors(data?.sectors);
 });
-
-function controls() {
-  const pill = (group, key, label, on) => `<button type="button" class="chip${on ? ' on' : ''}" data-${group}="${key}" aria-pressed="${on}">${label}</button>`;
-  $('mk-assets').innerHTML = ASSETS.map(([k, l]) => pill('asset', k, l, state.asset === k)).join('');
-  $('mk-periods').innerHTML = PERIODS.map(([l, n]) => pill('days', n, l, state.days === n)).join('');
-  $('mk-toggles').innerHTML = TOGGLES.filter(([k]) => k.startsWith('ma') || data.series[k]?.points.length)
-    .map(([k, l]) => pill('on', k, `<i class="key k-${k}"></i>${l}`, state.on.includes(k))).join('');
-}
-
-document.addEventListener('click', e => {
-  const b = e.target.closest('#page-marche .chip');
-  if (!b || !data) return;
-  if (b.dataset.asset) state.asset = b.dataset.asset;
-  if (b.dataset.days) state.days = Number(b.dataset.days);
-  if (b.dataset.on) state.on = state.on.includes(b.dataset.on) ? state.on.filter(k => k !== b.dataset.on) : [...state.on, b.dataset.on];
-  save();
-  controls();
-  chart();
-});
-
-function chart() {
-  const box = $('mk-chart');
-  const W = box.clientWidth;
-  if (!W || !data) return;
-  const S = data.series;
-  const prices = S[state.asset]?.points || [];
-  if (!prices.length) { box.innerHTML = '<div class="empty">Pas encore d\'historique de prix.</div>'; return; }
-  const end = prices.at(-1)[0], start = end - state.days;
-  const cut = pts => (pts || []).filter(p => p[0] >= start && p[1] != null);
-  const name = ASSETS.find(a => a[0] === state.asset)[1];
-  const main = { title: `Prix ${name}`, h: 240, fmt: v => `${price(v)} $`, lines: [{ key: 'price', label: name, pts: cut(prices), cls: 'l-price' }] };
-  if (state.on.includes('ma50')) main.lines.push({ key: 'ma50', label: 'Moy. 50 j', pts: cut(sma(prices, 50)), cls: 'l-ma50' });
-  if (state.on.includes('ma200')) main.lines.push({ key: 'ma200', label: 'Moy. 200 j', pts: cut(sma(prices, 200)), cls: 'l-ma200' });
-  const panes = [main];
-  for (const key of ['fng', 'stables', 'funding', 'oi']) {
-    const pts = state.on.includes(key) ? cut(S[key]?.points) : [];
-    if (!pts.length) continue; // pas de point sur la période : pas de panneau vide
-    const ind = IND[key];
-    panes.push({ title: ind.pane || ind.title, h: 92, fmt: ind.fmt, lines: [{ key, label: ind.title, pts, cls: 'l-ind' }], ...ind.extra });
-  }
-
-  drawPanes(box, panes, start, end);
-}
 
 // Tableau des plus grosses cryptos : la tendance de chaque crypto vient de sa fiche (data/crypto/index.json, écrit par
 // scripts/build-cryptos.mjs avec le même calcul que la page de la crypto). Un clic sur un titre de colonne trie,

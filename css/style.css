@@ -1091,3 +1091,36 @@ body.jb-locked { overflow: hidden; }
 .mk-chart .hm-long { fill: var(--down); } .mk-chart .hm-short { fill: var(--up); }
 .mk-chart .hm-price { fill: none; stroke-width: 1.6; }
 .mk-chart .hm-cell { fill: none; stroke: var(--fg); stroke-width: 1.2; }
+
+/* Graphique en bougies de l'onglet Marché (js/mkchart.js). Tout est préfixé mc-. */
+.mc { display: grid; gap: 10px; margin-bottom: 16px; min-width: 0; }
+.mc .tools { margin: 0; align-items: center; }
+.mc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mc-btns { display: flex; gap: 6px; }
+.mc-lab { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.mc-layers { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.key.k-vol { background: var(--muted); } .key.k-funding, .key.k-oi, .key.k-fng, .key.k-stables { background: var(--fg2); }
+.mc-status { margin: 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.mc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); flex: none; animation: mc-pulse 2s infinite; }
+.mc-dot.off { background: var(--muted); animation: none; }
+@keyframes mc-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mc-dot { animation: none; } }
+.mc-read { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); min-height: 52px; align-content: flex-start; }
+.mc-read b { color: var(--fg); font-weight: 500; width: 100%; }
+.mc-read i { font-style: normal; font-family: var(--mono); color: var(--fg); }
+.mc-read i.up { color: var(--up); } .mc-read i.down { color: var(--down); }
+.mc-read .m50 { color: var(--s-ma50); } .mc-read .m200 { color: var(--s-ma200); }
+.mc-chart { height: 320px; position: relative; touch-action: pan-y; }
+.mc-pane { position: absolute; left: 4px; z-index: 3; font-size: 11px; color: var(--fg2); background: var(--panel); padding: 0 4px; border-radius: 4px; pointer-events: none; }
+.mc-hint { font-size: 11px; color: var(--muted); margin: -4px 0 0; }
+.mc-help { font-size: 13px; color: var(--fg2); }
+.mc-help summary { cursor: pointer; }
+.mc-help ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.mc-help p { margin: 8px 0 0; font-size: 12px; }
+.mc.full { position: fixed; inset: 0; z-index: 200; margin: 0; border-radius: 0; overflow: auto; align-content: start; }
+@media (max-width: 600px) {
+  .mc .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .mc .tools::-webkit-scrollbar { display: none; }
+  .mc .tools .chip { flex: none; }
+  .mc-layers { flex-wrap: wrap !important; }
+}
