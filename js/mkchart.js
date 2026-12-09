@@ -3,7 +3,7 @@
 // les 15 secondes. Volume et moyennes 50 / 200 sur le prix ; funding, open interest, Fear & Greed et stablecoins
 // en panneaux dessous, sur le même axe du temps. Pincer ou molette pour zoomer, glisser pour se déplacer.
 import { esc, fmt, money, price } from './format.js';
-import { TFS, ageText, applyTick, bucket, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
+import { TFS, ageText, applyTick, bucket, lastPer, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
 const OKX = 'https://www.okx.com/api/v5';
@@ -142,6 +142,8 @@ export function mountMkChart(el, marche) {
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('full')) toggleFull(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
     new MutationObserver(() => { if (chart) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    let lastH = 0;
+    new ResizeObserver(() => { const h = root.querySelector('.mc-chart')?.clientHeight; if (chart && h && h !== lastH) { lastH = h; setPaneHeights(); requestAnimationFrame(() => requestAnimationFrame(placeLabels)); } }).observe(root.querySelector('.mc-chart'));
     clearInterval(timer);
     timer = setInterval(tick, TICK_MS);
     setInterval(status, 5_000);
@@ -186,7 +188,7 @@ function sizeBox() {
   const wide = innerWidth >= 700;
   const base = root.classList.contains('full') ? Math.max(320, innerHeight * 0.62 - n * 90) : wide ? 440 : 320;
   box.style.height = `${Math.round(base + n * (wide ? 110 : 90))}px`;
-  if (chart && view) requestAnimationFrame(() => { setPaneHeights(); placeLabels(); });
+  if (chart && view) requestAnimationFrame(() => { setPaneHeights(); requestAnimationFrame(() => requestAnimationFrame(placeLabels)); });
 }
 
 // ---------- Dessin ----------
@@ -226,7 +228,7 @@ async function draw() {
     timeScale: { borderVisible: false, timeVisible: tf.time, secondsVisible: false, rightOffset: 6, minBarSpacing: 0.5,
       tickMarkFormatter: (t, type) => (type === 0 ? fr(t, { year: 'numeric' }) : type === 1 ? fr(t, { month: 'short' }) : type === 2 ? fr(t, { day: 'numeric', month: 'short' }) : fr(t, { hour: '2-digit', minute: '2-digit' })) },
     crosshair: { mode: 0 },
-    localization: { locale: 'fr-FR', priceFormatter: price, timeFormatter: t => when(t * 1000, tf) },
+    localization: { locale: 'fr-FR', timeFormatter: t => when(t * 1000, tf) },
     handleScale: { axisPressedMouseMove: true, pinch: true, mouseWheel: true },
     handleScroll: { pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false, mouseWheel: false },
   });
@@ -259,10 +261,12 @@ async function draw() {
     const s = chart.addSeries(asBars ? L.HistogramSeries : L.LineSeries, {
       color: col.fg2, lineWidth: 2, lineType: k === 'funding' || k === 'fng' || k === 'stables' ? 1 : 0, lastValueVisible: true, priceLineVisible: false,
       crosshairMarkerVisible: !asBars, priceFormat: { type: 'custom', formatter: spec.fmt, minMove: spec.minMove },
+      ...(k === 'fng' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}),
     }, idx);
     const first = bars[0].t;
     const shown = pts.filter(p => p[0] >= first - tf.ms);
     s.setData(shown.map(([t, v]) => (asBars ? { time: sec(t), value: v, color: alpha(v >= 0 ? col.up : col.down, 0.7) } : { time: sec(t), value: v })));
+    s.priceScale().applyOptions({ scaleMargins: { top: 0.18, bottom: 0.06 } });
     if (k === 'fng') for (const [v, c] of [[25, col.down], [75, col.up]]) s.createPriceLine({ price: v, color: alpha(c, 0.6), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
     if (k === 'funding') s.createPriceLine({ price: 0, color: col.line, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
     panes.push({ k, pts: shown, s, idx, from: shown[0]?.[0] });
@@ -286,16 +290,23 @@ const PANE_SPEC = {
 
 async function paneData(k, tf) {
   if (k === 'funding') return bucket(await funding(st.sym).catch(() => []), tf.ms);
-  if (k === 'oi') return openInterest(st.sym, tf).catch(() => []);
-  return fromDays(site?.series?.[k]?.points);
+  if (k === 'oi') return lastPer(await openInterest(st.sym, tf).catch(() => []), tf.ms);
+  return lastPer(fromDays(site?.series?.[k]?.points), tf.ms);
+}
+
+// Hauteur voulue de chaque panneau : le prix prend tout ce qui reste.
+function paneHeights() {
+  const n = chart?.panes?.().length || 1;
+  const h = root.querySelector('.mc-chart').clientHeight - (chart.timeScale().height() || 28);
+  const small = innerWidth >= 700 ? 110 : 90;
+  return Array.from({ length: n }, (_, i) => (i === 0 ? Math.max(200, h - (small + 1) * (n - 1)) : small));
 }
 
 function setPaneHeights() {
   const ps = chart?.panes?.() || [];
   if (ps.length < 2) return;
-  const h = root.querySelector('.mc-chart').clientHeight;
-  const small = innerWidth >= 700 ? 110 : 90;
-  ps.forEach((p, i) => p.setHeight(i === 0 ? Math.max(200, h - small * (ps.length - 1)) : small));
+  const hs = paneHeights();
+  ps.forEach((p, i) => p.setHeight(hs[i]));
 }
 
 // Nom de chaque panneau, en haut à gauche de celui-ci.
@@ -303,9 +314,9 @@ function placeLabels() {
   const box = root.querySelector('.mc-chart');
   if (!box || !chart || !view) return;
   box.querySelectorAll('.mc-pane').forEach(n => n.remove());
-  const ps = chart.panes();
+  const hs = chart.panes().map(p => p.getHeight());
   let top = 0;
-  ps.forEach((p, i) => {
+  hs.forEach((ph, i) => {
     if (i > 0) {
       const pane = view.panes.find(x => x.idx === i);
       if (pane) {
@@ -316,7 +327,7 @@ function placeLabels() {
         box.appendChild(n);
       }
     }
-    top += p.getHeight() + 1;
+    top += ph + 1;
   });
 }
 
@@ -342,9 +353,9 @@ function applyLayers() {
 function fit() {
   if (!view) return;
   const { bars, tf } = view;
-  const from = bars.at(-1).t - tf.view;
-  const k = Math.max(0, bars.findIndex(b => b.t >= from));
-  chart.timeScale().setVisibleLogicalRange({ from: k, to: bars.length - 1 + 6 });
+  const from = Math.max(bars[0].t, bars.at(-1).t - tf.view);
+  chart.timeScale().setVisibleRange({ from: sec(from), to: sec(bars.at(-1).t) });
+  chart.timeScale().applyOptions({ rightOffset: 6 });
 }
 
 const indexOf = time => {

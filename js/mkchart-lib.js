@@ -132,6 +132,15 @@ export function bucket(points, ms) {
   return [...m].sort((a, b) => a[0] - b[0]).map(([t, [s, n]]) => [t, s / n]);
 }
 
+// Niveaux (open interest, Fear & Greed, stablecoins) en bougies d'une semaine : la dernière valeur de chaque semaine,
+// posée sur le lundi, pour tomber pile sur les bougies (sinon l'axe du temps se remplit de jours vides).
+export function lastPer(points, ms) {
+  if (ms !== 7 * DAY) return points;
+  const m = new Map();
+  for (const [t, v] of points) m.set(t - ((new Date(t).getUTCDay() + 6) % 7) * DAY - (t % DAY), v);
+  return [...m].sort((a, b) => a[0] - b[0]);
+}
+
 // Dernière valeur connue à l'instant t (pour la ligne de lecture), ou null si la série commence après.
 export function valueAt(points, t) {
   let lo = 0, hi = points.length - 1, best = null;

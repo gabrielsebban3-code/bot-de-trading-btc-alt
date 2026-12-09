@@ -1,7 +1,7 @@
 // Graphique en bougies de l'onglet Marché : pages OKX, bougie en direct, moyennes, semaines, funding, open interest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, HOUR, PER_PAGE, TFS, ageText, applyTick, bucket, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, toWeeks, valueAt } from '../js/mkchart-lib.js';
+import { DAY, HOUR, PER_PAGE, TFS, ageText, applyTick, bucket, lastPer, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, toWeeks, valueAt } from '../js/mkchart-lib.js';
 
 const row = (t, c, confirm = '1') => [String(t), String(c - 1), String(c + 2), String(c - 2), String(c), '10', '100', String(c * 10), confirm];
 const bar = (t, c, closed = true) => ({ t, o: c - 1, h: c + 2, l: c - 2, c, v: c * 10, closed });
@@ -98,4 +98,11 @@ test('fromDays, valueAt et ageText', () => {
 test('les 4 unités de temps sont dans l\'ordre et le jour est celle par défaut', () => {
   assert.deepEqual(TFS.map(t => t.label), ['1 h', '4 h', 'Jour', 'Semaine']);
   assert.equal(tfOf('inconnu').key, 'd1');
+});
+
+test('lastPer garde la dernière valeur de chaque semaine, posée sur le lundi', () => {
+  const mon = Date.UTC(2026, 11, 7);
+  assert.deepEqual(lastPer([[mon, 1], [mon + 3 * DAY, 2], [mon + 7 * DAY, 3]], 7 * DAY), [[mon, 2], [mon + 7 * DAY, 3]]);
+  const pts = [[0, 1]];
+  assert.equal(lastPer(pts, DAY), pts);
 });
