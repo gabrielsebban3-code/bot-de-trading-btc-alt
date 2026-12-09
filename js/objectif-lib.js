@@ -8,7 +8,7 @@
 import { volMix } from './fourchette-lib.js';
 
 export const GRID = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 50, 100];
-export const HZ = [7, 30];
+export const HZ = [3, 7, 14, 30];
 const r1 = v => Math.round(v * 10) / 10;
 
 // candles : [[jour, ouverture, haut, bas, clôture], ...]. Renvoie { since, 7: { rows, n, test }, 30: {...} }.
@@ -137,9 +137,10 @@ export function suggest(c) {
       if (s) out.push({ ...s, size: now.st / s.st });
     }
   }
-  // 3. Plus de temps : 30 jours au lieu de 7.
-  if (c.hz < 30) {
-    const s = build('time', c.entry, c.dA, c.dB, 30);
+  // 3. Plus de temps : la durée suivante (3 → 7 → 14 → 30 jours).
+  const longer = HZ.find(h => h > c.hz);
+  if (longer) {
+    const s = build('time', c.entry, c.dA, c.dB, longer);
     if (s && s.p.target >= now.p.target + 5) out.push(s);
   }
   // 4. Attendre un meilleur prix (ordre limite plus près du stop), même stop et même objectif. Seulement si le stop

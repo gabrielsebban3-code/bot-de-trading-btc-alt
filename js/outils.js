@@ -63,7 +63,7 @@ const F = {
   liqZoom: { label: 'Autour du prix', choice: [['5', '± 5 %'], ['10', '± 10 %'], ['25', '± 25 %']] },
   hlAsset: { label: 'Crypto', choice: [['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL'], ['HYPE', 'HYPE']] },
   hlSort: { label: 'Trier par', choice: [['vol', 'Volume'], ['fund', 'Funding'], ['gap', 'Écart avec Binance'], ['chg7', 'Prix sur 7 jours']] },
-  hz: { label: 'Temps laissé au trade', choice: [['7', '7 jours'], ['30', '30 jours']] },
+  hz: { label: 'Temps laissé au trade', choice: [['3', '3 jours'], ['7', '7 jours'], ['14', '14 jours'], ['30', '30 jours']] },
   bgKind: { label: 'Bougie', choice: [['m', 'Du mois'], ['w', 'De la semaine']], sub: ['bougie mensuelle', 'du lundi au dimanche'] },
 };
 
@@ -823,7 +823,7 @@ function objectifTool() {
   const a = state.v.lsAsset;
   const T = state.outils?.objectif?.[a];
   const vol = state.outils?.fourchette?.[a]?.vol;
-  if (!T || !vol) return noData();
+  if (!T || !vol || !T[state.v.hz]) return noData();
   const v = vals(['entry', 'stop', 'target', 'fee']);
   const hz = Number(state.v.hz);
   if (!(v.entry > 0 && v.stop > 0 && v.target > 0)) return missing();
@@ -893,7 +893,7 @@ function objectifTool() {
     <div class="wrap flat"><table class="static t-after"><thead><tr><th class="l">Objectif</th><th>Touché avant le stop</th><th>Pour 100 $ risqués</th></tr></thead><tbody>
       ${ladder.map(l => `<tr><td class="l">${l.k} fois le stop<small>${side === 'long' ? '+' : '−'}${fmt(st * l.k, 1)} %</small></td><td class="num">${times(l.pt)}<small>stop d'abord ${times(l.ps)}</small></td><td class="num">${money100(l.res)}</td></tr>`).join('')}
     </tbody></table></div>` : ''}
-    ${note(`Frais compris (${fmt(fee, 2)} % à l'entrée et à la sortie). Un trade qui ne touche ni l'objectif ni le stop en ${hz} jours est compté à zéro.`)}`,
+    ${note(`Frais compris (${fmt(fee, 2)} % à l'entrée et à la sortie). Un trade qui ne touche ni l'objectif ni le stop en ${hz} jours est compté à zéro.${hz <= 3 ? " Sur 3 jours, on ne voit que 3 bougies d'une journée : quand l'objectif et le stop sont touchés le même jour, on compte le stop, donc ces chiffres sont plutôt prudents." : ''}`)}`,
     `<h3 class="t-h3">Est-ce que ça marche ? Nos tests</h3>`,
     rows([
       ['Jours testés', `${fmt(T[hz].n, 0)} jours depuis ${day(T.since)}, données Bitstamp`],
@@ -923,9 +923,9 @@ function fixBlock({ now, ideas, bestRes }, { side, hz, sd, money100, sur100 }) {
         `${now.b < 1 ? `Ton stop est à ${fmt(now.st, 1)} % alors que le prix bouge d'environ ${fmt(sd * 100, 1)} % par jour : une seule journée agitée suffit à le toucher.` : `Ton stop est touché en premier ${sur100(now.p.stop)} : il est trop près pour laisser le prix respirer.`} Avec un stop à ${fmt(s.st, 1)} %, il est touché ${sur100(s.p.stop)}.`,
         `Pour perdre la même somme si le stop est touché, réduis ta position : ${fmt(1000, 0)} $ deviennent ${fmt(ex, 0)} $ (${fmt(Math.round((1 - s.size) * 100), 0)} % plus petite).`);
     }
-    if (s.id === 'time') return card(s, 'Laisser 30 jours au trade',
-      'Mêmes prix, mais tu gardes le trade jusqu\'à 30 jours au lieu de 7.',
-      `En ${hz} jours, le prix n'a souvent pas le temps d'aller aussi loin : ${sur100(now.p.none)}, il ne touche ni l'objectif ni le stop. En 30 jours, l'objectif est touché ${sur100(s.p.target)}.`,
+    if (s.id === 'time') return card(s, `Laisser ${s.hz} jours au trade`,
+      `Mêmes prix, mais tu gardes le trade jusqu'à ${s.hz} jours au lieu de ${hz}.`,
+      `En ${hz} jours, le prix n'a souvent pas le temps d'aller aussi loin : ${sur100(now.p.none)}, il ne touche ni l'objectif ni le stop. En ${s.hz} jours, l'objectif est touché ${sur100(s.p.target)}.`,
       'Ton argent reste bloqué plus longtemps, et le stop a lui aussi plus de temps pour être touché.');
     if (s.id === 'shape') {
       const bigger = s.size > 1;

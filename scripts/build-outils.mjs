@@ -372,7 +372,7 @@ async function main() {
     for (const k of ['m', 'w']) if (b?.[k]) console.log(`Bougie ${a} ${k} : jour ${b[k].k}/${b[k].len}, ${b[k].periods} périodes, plus haut dépassé ${b[k].similar.high?.toFixed(0)} %, plus bas ${b[k].similar.low?.toFixed(0)} %, vert ${b[k].similar.green?.toFixed(0)} %`);
     const f = out.fourchette[a];
     const o = out.objectif[a];
-    if (o) console.log(`Objectif ${a} : ${o[30].n} jours testés, test 2de moitié annoncé/réel 7 j ${o[7].test.said}/${o[7].test.real} %, 30 j ${o[30].test.said}/${o[30].test.real} %, obj 6 stop 2 à 30 j ${JSON.stringify(o[30].rows[7 * 16 + 3])}`);
+    if (o) console.log(`Objectif ${a} : ${o[30].n} jours testés, test 2de moitié annoncé/réel ${[3, 7, 14, 30].map(h => `${h} j ${o[h]?.test.said}/${o[h]?.test.real} %`).join(', ')}, obj 6 stop 2 à 30 j ${JSON.stringify(o[30].rows[7 * 16 + 3])}`);
     if (f) console.log(`Fourchette ${a} : agitation ${f.vol} % (rang ${f.rank}, ${f.zone}), 7 j −${f.ranges[7].down}/+${f.ranges[7].up} %, 30 j −${f.ranges[30].down}/+${f.ranges[30].up} %, dans la fourchette 30 j ${f.hit[30].all} % (${f.hit[30].h1} / ${f.hit[30].h2}), zones ${JSON.stringify(f.zones)}`);
   }
   // Sur une branche de test, une copie allégée part dans le journal pour les aperçus (bêta) : le total de chaque jour,

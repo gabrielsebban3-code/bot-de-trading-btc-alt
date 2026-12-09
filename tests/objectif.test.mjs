@@ -51,8 +51,9 @@ test('suggest : objectif trop loin → viser plus près, plus de temps ; chaque 
   assert.ok(closer && closer.a < 8 && closer.p.target >= REAL, JSON.stringify(closer));
   assert.ok(closer.target > 100 && closer.target < now.target);
   assert.equal(closer.stop, now.stop);
-  const time = ideas.find(s => s.id === 'time');
-  assert.ok(time && time.hz === 30 && time.p.target > now.p.target);
+  const mid = suggest({ chance, side: 'long', entry: 100, dA: 4, dB: 2, sd: 0.02, hz: 7, fee: 0 });
+  const time = mid.ideas.find(s => s.id === 'time');
+  assert.ok(time && time.hz === 14 && time.p.target > mid.now.p.target + 5, 'la durée suivante (7 → 14 jours)');
 });
 
 test('suggest : stop dans le bruit → stop plus loin et position plus petite ; vente : prix dans le bon sens', () => {
