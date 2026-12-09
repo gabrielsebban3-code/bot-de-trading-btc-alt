@@ -1054,6 +1054,18 @@ body.jb-locked { overflow: hidden; }
 .t-zones b { color: var(--fg); font-weight: 600; font-size: 13px; }
 .t-zones .r { color: var(--muted); font-size: 11px; }
 .t-after td small { display: block; font: 11px var(--sans); color: var(--muted); }
+/* Fourchette probable : les deux fourchettes sur la même échelle, prix de départ en trait. */
+.f-bars { padding: 4px 14px 10px; display: grid; gap: 10px; }
+.f-row { display: grid; gap: 4px; font-size: 12px; }
+.f-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--fg2); }
+.f-h b { color: var(--fg); font-weight: 600; }
+.f-track { position: relative; height: 14px; background: var(--bg); border-radius: 7px; }
+.f-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 35%, transparent); border: 1px solid var(--accent); border-radius: 7px; }
+.f-now { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--fg); border-radius: 1px; }
+.f-lab { display: flex; justify-content: space-between; font-size: 12px; }
+.f-lab small { font-size: 11px; }
+.f-leg { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.f-dot { display: inline-block; width: 2px; height: 12px; background: var(--fg); }
 .t-after th small { font: 400 11px var(--sans); color: var(--muted); }
 .t-after tr.on td { background: var(--bg); }
 .t-after tr.on td.l { box-shadow: inset 3px 0 0 var(--accent); }
