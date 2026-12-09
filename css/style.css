@@ -1102,7 +1102,7 @@ body.jb-locked { overflow: hidden; }
 .ac-w-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .2s; }
 .ac-w-bar em { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: var(--fg); border-radius: 2px; }
 .ac-w-note { margin: 0 !important; font-size: 13px; color: var(--muted) !important; }
-.ac-w-go { justify-self: start; }
+.ac-w .ac-w-go { justify-self: start; margin: 0; }
 .ac-w-dots { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; }
 .ac-w-dots i { aspect-ratio: 1; border-radius: 50%; }
 .ac-w-dots i.up { background: var(--up); }
