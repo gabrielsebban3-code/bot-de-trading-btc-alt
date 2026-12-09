@@ -100,7 +100,8 @@ export const REAL = 35; // chance de l'objectif à partir de laquelle on parle d
 // Pistes pour rendre un trade plus réalisable, toutes chiffrées avec le même tableau.
 // c : { chance(a, b, hz) → { target, stop, none, outside }, side, entry, dA, dB, sd, hz, fee }
 // a, b : distances de l'objectif et du stop en journées d'agitation ; sd : mouvement typique d'une journée (fraction).
-// Renvoie une liste de pistes { id, entry, stop, target, a, b, hz, p, res, ... } ; les prix sont arrondis par l'affichage.
+// Renvoie { now, ideas, bestRes } : now = le trade tel quel, ideas = pistes { id, entry, stop, target, a, b, hz, tg, st, p, res, ... },
+// bestRes = meilleur résultat moyen trouvé tous réglages confondus (stop de 1 à 4 journées).
 export function suggest(c) {
   const dir = c.side === 'long' ? 1 : -1;
   const at = (from, d) => from * Math.exp(d * c.sd);
@@ -150,9 +151,19 @@ export function suggest(c) {
     const fill = c.chance(pull, 100, c.hz);
     if (s && fill && s.res > now.res + 5) out.push({ ...s, fill: fill.target, pull: pctAbs(pull, -dir) });
   }
-  // La piste la plus solide : réalisable (au moins 30 %), pas perdante en moyenne, et meilleur résultat moyen.
-  const ok = out.filter(s => s.p.target >= 30 && s.res >= 0 && s.id !== 'wait');
-  const top = ok.sort((x, y) => y.res - x.res)[0];
-  if (top) top.best = true;
-  return { now, ideas: out };
+  // 5. Le meilleur réglage de stop et d'objectif pour ce marché et ce délai (stop entre 1 et 4 journées d'agitation, hors bruit).
+  let shape = null;
+  for (let b = 1; b <= 4 + 1e-9; b += 0.25) {
+    for (let a = 0.5; a <= 10 + 1e-9; a += 0.25) {
+      const x = c.chance(a, b, c.hz);
+      if (!x || x.outside || x.target < 25) continue;
+      const res = per100(x.target, x.stop, pctAbs(a, dir), pctAbs(b, -dir), c.fee);
+      if (!shape || res > shape.res) shape = { a, b, res };
+    }
+  }
+  if (shape && shape.res > now.res + 5 && (Math.abs(shape.a - c.dA) > 0.3 || Math.abs(shape.b - c.dB) > 0.3)) {
+    const s = build('shape', c.entry, shape.a, shape.b, c.hz);
+    if (s) out.push({ ...s, size: now.st / s.st });
+  }
+  return { now, ideas: out, bestRes: shape?.res ?? null };
 }
