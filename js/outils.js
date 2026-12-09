@@ -9,6 +9,8 @@ import { sourceLate, sourceTime } from './fresh-lib.js';
 import { hitChance } from './objectif-lib.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
+import { LIQ_COINS } from './liquidations-lib.js';
+import { drawHeat } from './liq-heatmap.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'dinexo-outils';
@@ -23,7 +25,7 @@ const DEFAULTS = {
   rate: '1.5', months: '36', monthly: '0', goal: '50000',
   buys: JSON.stringify([['100000', '1000'], ['90000', '1000'], ['80000', '1000']]), now: '85000', avgTarget: '87000',
   convAmount: '1', convFrom: 'BTC', convTo: 'EUR',
-  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol', hz: '30',
+  etfAsset: 'btc', etfPeriod: '90', lsAsset: 'btc', bgKind: 'm', hlAsset: 'BTC', hlSort: 'vol', hz: '30', liqAsset: 'btc', liqZoom: '10',
 };
 
 const F = {
@@ -57,6 +59,8 @@ const F = {
   etfAsset: { label: 'ETF', choice: [['btc', 'Bitcoin'], ['eth', 'Ether']] },
   etfPeriod: { label: 'Période', choice: [['30', '1 mois'], ['90', '3 mois'], ['365', '1 an'], ['all', 'Tout']] },
   lsAsset: { label: 'Actif', choice: [['btc', 'BTC'], ['eth', 'ETH']] },
+  liqAsset: { label: 'Crypto', choice: LIQ_COINS.map(c => [c.toLowerCase(), c]) },
+  liqZoom: { label: 'Autour du prix', choice: [['5', '± 5 %'], ['10', '± 10 %'], ['25', '± 25 %']] },
   hlAsset: { label: 'Crypto', choice: [['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL'], ['HYPE', 'HYPE']] },
   hlSort: { label: 'Trier par', choice: [['vol', 'Volume'], ['fund', 'Funding'], ['gap', 'Écart avec Binance'], ['chg7', 'Prix sur 7 jours']] },
   hz: { label: 'Temps laissé au trade', choice: [['7', '7 jours'], ['30', '30 jours']] },
@@ -129,13 +133,14 @@ const TOOLS = [
       "L'idée : acheter quand les autres ont peur, être prudent quand tout le monde est euphorique.",
       "Il suit surtout le prix : il dit où en est l'humeur, pas où va le prix demain.",
     ] },
-  { id: 'liq', cat: 'data', name: 'Liquidations', calc: liqTool, fields: () => ['lsAsset'],
-    intro: () => "Les prix où des positions à levier seraient fermées de force (liquidées). Ce sont les prix de liquidation du moment, lus compte par compte (sur Hyperliquid, chaque compte est public) : ils bougent quand le compte ajoute ou retire de l'argent, ou quand ses autres positions gagnent ou perdent. On lit les positions d'environ 1 400 comptes : les plus gros, les plus gagnants et les plus actifs de la semaine.",
+  { id: 'liq', cat: 'data', name: 'Liquidations', calc: liqTool, fields: () => ['liqAsset', 'liqZoom'],
+    intro: () => "Une position à levier est fermée de force (liquidée) quand le prix va trop loin contre elle. Sur Hyperliquid, chaque compte est public : on lit chaque heure le vrai prix de liquidation des positions d'environ 1 400 gros comptes. On montre aussi ce qui a vraiment été liquidé sur OKX.",
     how: [
-      'Barre rouge, sous le prix : des acheteurs à levier (longs) liquidés si le prix descend jusque-là. Leur fermeture forcée vend, ce qui peut accélérer la baisse.',
-      'Barre verte, au-dessus du prix : des vendeurs à levier (shorts) liquidés si le prix monte jusque-là. Leur fermeture forcée achète, ce qui peut accélérer la hausse.',
-      "Plus la barre est haute, plus il y a d'argent en jeu à ce niveau.",
-      "Seulement Hyperliquid : Binance, OKX et les autres ne publient pas les positions de leurs clients.",
+      'Partie 1 : où sont les liquidations maintenant. Rouge sous le prix : des acheteurs à levier (longs) liquidés si le prix descend jusque-là. Vert au-dessus : des vendeurs à levier (shorts) liquidés s\'il monte.',
+      'Partie 2 : comment ces zones bougent, heure par heure et jour par jour.',
+      'Partie 3 : ce qui a vraiment été liquidé, heure par heure, sur OKX.',
+      "Touche ou survole un graphique pour lire les chiffres au-dessus.",
+      "Ça ne dit pas où ira le prix : nos tests ne trouvent aucun lien (voir en bas).",
     ] },
   { id: 'hlgros', cat: 'data', name: 'Gros comptes Hyperliquid', calc: hlGrosTool, fields: () => ['hlAsset'],
     intro: () => "Sur Hyperliquid, chaque compte est public. On regarde chaque heure les positions d'environ 1 400 gros comptes et on compte combien d'argent ils mettent à l'achat (long) et à la vente (short), crypto par crypto.",
@@ -962,29 +967,99 @@ function fourchetteMethod() {
   ];
 }
 
-// Liquidations Hyperliquid : préparées chaque heure par le script de données (js/liquidations-lib.js).
+// Liquidations : prix de liquidation réels lus sur Hyperliquid (js/liquidations-lib.js), une photo par heure dans
+// data/liq-history.json (chargé seulement quand on ouvre l'outil), et les liquidations vraiment arrivées sur OKX.
 const mUsd = n => (n >= 1e9 ? `${fmt(n / 1e9, 2)} Md$` : n >= 1e6 ? `${fmt(n / 1e6, n >= 1e8 ? 0 : 1)} M$` : n >= 1e3 ? `${fmt(n / 1e3, 0)} k$` : `${fmt(n, 0)} $`);
+let liqHist; // undefined : pas encore demandé ; null : en cours ou indisponible
+function loadLiqHist() {
+  if (liqHist !== undefined) return;
+  liqHist = null;
+  fetch('data/liq-history.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null).then(d => {
+    liqHist = d || false;
+    if (state.tool === 'liq' && page.classList.contains('on')) renderResult();
+  });
+}
+// Heure d'une photo (créneaux de `slot` minutes depuis 1970) : « 8 déc. 14 h » ou « 8 déc. » sur l'axe en jours.
+const slotTime = slot => (t, dayOnly) => {
+  const d = new Date(t * slot * 60_000);
+  const date = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }).replace(/^1 /, '1er ');
+  if (dayOnly) return date;
+  const [h, m] = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }).split(':');
+  return `${date} ${Number(h)} h${m !== '00' ? ` ${m}` : ''}`;
+};
+const hourTime = slotTime(60);
+// Graduations d'un axe en heures : une par jour, ou toutes les 6 ou 12 h sur une courte période.
+const hourTicks = (start, end, width) => {
+  const room = Math.max(2, Math.floor(width / 80));
+  const every = [3, 6, 12, 24, 48].find(h => (end - start) / h <= room) || 96;
+  const out = [];
+  for (let t = Math.ceil(start / every) * every; t <= end; t += every) out.push([t, hourTime(t, every >= 24)]);
+  return out;
+};
+
 function liqTool() {
   const L = state.outils?.liquidations;
-  const x = L?.[state.v.lsAsset];
-  if (!x?.buckets?.length) return noData();
-  const sym = state.v.lsAsset.toUpperCase();
-  const show = x.range; // % affichés de chaque côté
+  const key = state.v.liqAsset;
+  const x = L?.[key];
+  if (!x?.buckets?.length || !(x.seen > 0)) return noData();
+  loadLiqHist();
+  const sym = key.toUpperCase();
+  const zoom = Number(state.v.liqZoom);
   const n = x.buckets.length / 2;
-  const k = Math.round(show / x.step);
+  const k = Math.round(Math.min(zoom, x.range) / x.step);
   const shown = x.buckets.slice(n - k, n + k);
   const pctOf = p => (p / x.price - 1) * 100;
-  const label = i => { const b = shown[Math.round(i)]; return b ? `${px(b[0])} $ (${pctOf(b[0]) >= 0 ? '+' : '−'}${fmt(Math.abs(pctOf(b[0])), 1)} %)` : ''; };
-  // Graduations aux niveaux ronds : −20 %, −10 %, prix actuel, +10 %, +20 %.
-  const ticks = (start, end, width) => (width < 260 ? [-20, 0, 20] : [-20, -10, 0, 10, 20])
+  const sp = p => `${pctOf(p) >= 0 ? '+' : '−'}${fmt(Math.abs(pctOf(p)), 1)} %`;
+  const label = i => { const b = shown[Math.round(i)]; return b ? `${px(b[0])} $ (${sp(b[0])})` : ''; };
+  const marks = zoom <= 5 ? [-4, -2, 0, 2, 4] : zoom <= 10 ? [-10, -5, 0, 5, 10] : [-20, -10, 0, 10, 20];
+  const ticks = (start, end, width) => (width < 260 ? [marks[0], 0, marks[4]] : marks)
     .map(pc => [k + pc / x.step - 0.5, pc === 0 ? 'prix' : `${pc > 0 ? '+' : '−'}${Math.abs(pc)} %`]);
-  const zone = z => (z ? `${px(z.price)} $ (${spc(pctOf(z.price), 1)}) · ${mUsd(z.value)}` : 'aucune dans les 25 %');
+  // Cumul : tout ce qui serait liquidé si le prix allait jusqu'à ce niveau en partant du prix actuel.
+  const cum = shown.map(() => 0);
+  for (let i = k - 1, acc = 0; i >= 0; i--) { acc += shown[i][1]; cum[i] = acc; }
+  for (let i = k, acc = 0; i < shown.length; i++) { acc += shown[i][2]; cum[i] = acc; }
+  const zone = z => (z ? `${px(z.price)} $ (${spc(pctOf(z.price), 1)}) · ${mUsd(z.value)}` : 'aucune à moins de 25 %');
   const seenPct = x.oi > 0 ? x.seen / x.oi * 100 : null;
   const [d2, d5, d10] = x.near;
-  const bigger = d5[1] > d5[2] * 1.5 ? 'Il y a nettement plus de longs que de shorts à liquider près du prix : une baisse rapide pourrait s\'emballer plus facilement qu\'une hausse.'
-    : d5[2] > d5[1] * 1.5 ? 'Il y a nettement plus de shorts que de longs à liquider près du prix : une hausse rapide pourrait s\'emballer plus facilement qu\'une baisse.'
-      : 'Longs et shorts à liquider près du prix sont du même ordre : pas de côté plus fragile que l\'autre.';
+  const bigger = d5[1] > d5[2] * 1.5 ? 'Il y a nettement plus de longs que de shorts à liquider près du prix : si le prix baisse vite, les ventes forcées peuvent accentuer la baisse.'
+    : d5[2] > d5[1] * 1.5 ? 'Il y a nettement plus de shorts que de longs à liquider près du prix : si le prix monte vite, les rachats forcés peuvent accentuer la hausse.'
+      : 'Longs et shorts à liquider près du prix sont du même ordre : aucun côté n\'est plus fragile que l\'autre.';
   const days = x.history?.length || 0;
+  const okx24 = L.okx24?.[key];
+  const H = liqHist;
+
+  // Carte dans le temps (photos de chaque heure).
+  const slot = H?.slot || 60;
+  const heat = (H?.heat?.[key] || []).filter(s => s[3]?.length);
+  const heatPart = H === null ? note('Chargement de la carte dans le temps…')
+    : heat.length >= 2 ? `${heatmap(heat, { slot, zoom: Math.min(zoom, 12), title: `Zones de liquidation heure par heure (${sym}, Hyperliquid)` })}
+      ${note(`Une colonne par heure, sur ${heat.length >= 168 * 60 / slot ? '7 jours' : `${heatSpan(heat, slot)} pour l'instant (jusqu'à 7 jours)`}. Plus la case est foncée, plus il y a d'argent à liquider à ce prix à ce moment-là. Rouge sous la ligne du prix : longs. Vert au-dessus : shorts. Une zone qui reste foncée longtemps, ce sont des positions qui restent ouvertes.`)}`
+      : note('La carte dans le temps se remplit à chaque mise à jour (une photo par heure) : reviens dans quelques heures.');
+
+  // Évolution jour par jour : ce qui serait liquidé à 5 % du prix (une photo par jour depuis le lancement).
+  const hist = x.history || [];
+  const evol = hist.length >= 3 ? panes([
+    { title: `Prix de ${sym}`, h: 120, y: v => `${px(v)} $`, axis: pxAxis, lines: [{ name: 'Prix', key: 'price', cls: 'c-price', pts: hist.map(h => [h[0], h[1]]) }] },
+    { title: 'À liquider à 5 % du prix', h: 150, y: mUsd, axis: mUsd, lines: [
+      { name: 'Longs (si −5 %)', cls: 'c-low', pts: hist.map(h => [h[0], h[4]]) },
+      { name: 'Shorts (si +5 %)', cls: 'c-high', pts: hist.map(h => [h[0], h[5]]) }] },
+  ], { x: day, dates: true }) : '';
+
+  // Liquidations vraiment arrivées sur OKX, heure par heure.
+  const real = (H?.okx?.[key] || []);
+  const lastH = real.at(-1)?.[0];
+  // Toutes les heures des 72 dernières, à zéro quand rien n'a été liquidé.
+  const byH = new Map(real.map(r => [r[0], r]));
+  const realShown = lastH ? Array.from({ length: 72 }, (_, i) => byH.get(lastH - 71 + i) ?? [lastH - 71 + i, 0, 0]).filter(r => r[0] >= real[0][0]) : [];
+  const priceByHour = slot === 60 ? heat.map(s => [s[0], s[1]]) : [];
+  const realPart = realShown.length >= 2 ? panes([
+    ...(priceByHour.filter(p => p[0] > lastH - 72).length >= 2 ? [{ title: `Prix de ${sym}`, h: 100, y: v => `${px(v)} $`, axis: pxAxis, lines: [{ name: 'Prix', key: 'price', cls: 'c-price', pts: priceByHour.filter(p => p[0] > lastH - 72) }] }] : []),
+    { title: `Liquidations arrivées sur OKX, par heure (${sym})`, h: 170, bars: true, y: v => mUsd(Math.abs(v)), axis: v => mUsd(Math.abs(v)), lines: [
+      { name: 'Longs liquidés', pts: realShown.map(r => [r[0], -r[1]]) },
+      { name: 'Shorts liquidés', pts: realShown.map(r => [r[0], r[2]]) }] },
+  ], { x: hourTime, ticks: hourTicks, tolerance: 0 }) : '';
+  const realSum = (list, i) => list.reduce((s, r) => s + r[i], 0);
+
   return [
     hero(`Si ${sym} baisse de 5 %`, mUsd(d5[1]), `de longs liquidés · s'il monte de 5 % : ${mUsd(d5[2])} de shorts liquidés · prix ${px(x.price)} $`),
     rows([
@@ -992,27 +1067,49 @@ function liqTool() {
       ['À 10 % du prix', `longs ${mUsd(d10[1])} · shorts ${mUsd(d10[2])}`],
       ['Plus grosse zone de longs', zone(x.topLong[0])],
       ['Plus grosse zone de shorts', zone(x.topShort[0])],
+      okx24 ? ['Vraiment liquidé en 24 h sur OKX', `longs ${mUsd(okx24[0])} · shorts ${mUsd(okx24[1])}`] : null,
     ]),
     note(bigger),
-    chart([{ name: 'Liquidations', bars: true, pts: shown.map((b, i) => [i, b[2] - b[1]]) }],
-      { title: `Montant liquidé par niveau de prix (${sym}, Hyperliquid)`, y: v => `${v < 0 ? 'longs ' : v > 0 ? 'shorts ' : ''}${mUsd(Math.abs(v))}`, axis: v => mUsd(Math.abs(v)), x: label, ticks, marks: [k - 0.5] }),
-    note(`Au milieu, le pointillé : le prix actuel. Chaque barre couvre ${fmt(x.step, 1)} % de prix. En rouge sous le prix : longs liquidés si le prix baisse jusque-là. En vert au-dessus : shorts liquidés s'il monte.`),
+    `<h3 class="t-h3">1. Où sont les liquidations en ce moment</h3>`,
+    panes([
+      { title: `Montant à liquider par niveau de prix (${sym}, Hyperliquid)`, h: 200, bars: true, y: v => `${v < 0 ? 'longs ' : v > 0 ? 'shorts ' : ''}${mUsd(Math.abs(v))}`, axis: v => mUsd(Math.abs(v)),
+        lines: [{ name: 'À ce niveau', pts: shown.map((b, i) => [i, b[2] - b[1]]) }] },
+      { title: 'Total liquidé si le prix va jusque-là', h: 120, y: mUsd, axis: mUsd, lines: [{ name: 'Total', cls: 'c-main', pts: cum.map((v, i) => [i, v]) }] },
+    ], { x: label, ticks, marks: [k - 0.5] }),
+    note(`Le pointillé au milieu : le prix actuel. Chaque barre couvre ${fmt(x.step, 1)} % de prix. En rouge sous le prix : les longs liquidés si le prix descend jusque-là. En vert au-dessus : les shorts liquidés s'il monte. La courbe du bas additionne tout ce qui tombe en chemin : une marche haute veut dire un gros paquet liquidé d'un coup.`),
+    x.bands ? `<div class="t-sub">Qui serait liquidé à moins de 10 % du prix, selon le levier</div>
+    <div class="wrap flat"><table class="static"><thead><tr><th class="l">Levier</th><th>Longs</th><th>Shorts</th></tr></thead><tbody>${
+      x.bands.map(([l, a, b]) => `<tr><td class="l">${l}</td><td class="num">${mUsd(a)}</td><td class="num">${mUsd(b)}</td></tr>`).join('')}</tbody></table></div>
+    ${note('Le levier : combien de fois sa mise on joue. À 25x, une baisse d\'environ 4 % suffit à tout perdre. Les petits leviers sont liquidés loin du prix, les gros tout près.')}` : '',
+    `<h3 class="t-h3">2. Comment les zones bougent dans le temps</h3>`,
+    heatPart,
+    evol,
+    evol ? note(`Une photo par jour depuis le ${hist.length ? day(hist[0][0]) : 'lancement'}. Quand la courbe rouge monte, des longs à levier s'accumulent juste sous le prix ; quand la verte monte, des shorts juste au-dessus.`) : '',
+    `<h3 class="t-h3">3. Ce qui a vraiment été liquidé</h3>`,
+    H === null ? note('Chargement…') : realPart
+      ? `${realPart}${note(`Sur les 72 dernières heures : ${mUsd(realSum(realShown, 1))} de longs et ${mUsd(realSum(realShown, 2))} de shorts liquidés sur OKX (contrats en USDT). Barre rouge vers le bas : des longs vendus de force. Verte vers le haut : des shorts rachetés de force. OKX ne garde que 24 h : l'historique plus ancien est celui qu'on enregistre nous-mêmes.`)}`
+      : note('Pas encore assez d\'heures enregistrées : reviens plus tard.'),
     `<div class="t-sub">Ce qu'on voit, et ce qu'on ne voit pas</div>`,
     rows([
       ['Positions lues', `${mUsd(x.seen)} chez ${fmt(x.accounts)} comptes${seenPct != null ? `, soit ${fmt(Math.min(100, seenPct), 0)} % de tout ce qui est ouvert sur ${sym} chez Hyperliquid (${mUsd(x.oi)})` : ''}`],
       ['Sans prix de liquidation', `${mUsd(x.noLiq)} : positions avec très peu de levier ou beaucoup de marge, presque impossibles à liquider`],
       ['Liquidées à plus de 25 % du prix', `${mUsd(x.far)} : trop loin pour compter, elles ne sont pas sur la carte`],
     ]),
-    `<h3 class="t-h3">Est-ce que le prix va chercher ces zones ?</h3>
-    <div class="t-imp"><span class="k">Pas encore vérifié</span>
-      <p><b>Ce qu'on entend souvent</b>Le prix serait « aimanté » par les grosses zones de liquidation, parce que de gros traders auraient intérêt à les déclencher. C'est une idée très répandue, mais personne ne l'a prouvée sérieusement.</p>
-      <p><b>Ce qu'on fait</b>On garde une photo des zones chaque jour (${days} jour${days > 1 ? 's' : ''} pour l'instant). Dans quelques semaines, on pourra compter combien de fois le prix est vraiment allé toucher la plus grosse zone, et l'écrire ici.</p>
-      <p><b>Ce qui est sûr</b>Si le prix atteint une grosse zone, des positions seront fermées de force, et ces ventes ou achats forcés peuvent accélérer le mouvement. La carte dit où ça arriverait, pas si le prix ira.</p>
-      <p><b>Limite</b>On ne voit que Hyperliquid. Binance et OKX pèsent beaucoup plus lourd et ne publient pas les positions de leurs clients.</p>
+    `<h3 class="t-h3">Est-ce que ça dit où va le prix ?</h3>
+    <div class="t-imp"><span class="k">Non, pas d'après nos tests</span>
+      <p><b>Ce qu'on entend souvent</b>Le prix serait « aimanté » par les grosses zones de liquidation, parce que de gros traders auraient intérêt à les déclencher. L'idée est très répandue, mais personne ne l'a prouvée sérieusement.</p>
+      <p><b>Ce qu'on a testé</b>Sur BTC, ETH, SOL et HYPE, de 2023 à 2026, les grosses journées de liquidations d'Hyperliquid : 7 jours plus tard, le prix ne partait pas plus souvent dans un sens que dans l'autre. Le résultat changeait d'une moitié de la période à l'autre, signe de hasard.</p>
+      <p><b>Ce qui est sûr</b>Si le prix atteint une grosse zone, des positions sont fermées de force, et ces ventes ou rachats forcés peuvent accélérer le mouvement. La carte dit où ça arriverait, pas si le prix ira. Elle sert surtout à placer son stop ailleurs que dans une grosse zone.</p>
+      <p><b>Ce qu'on fait</b>On garde une photo des zones chaque jour (${days} jour${days > 1 ? 's' : ''} pour l'instant) et chaque heure. Vers 90 jours, on comptera combien de fois le prix est vraiment allé toucher la plus grosse zone, et on l'écrira ici.</p>
+      <p><b>Limite</b>On ne voit que Hyperliquid pour les positions, et OKX pour les liquidations arrivées. Binance pèse beaucoup plus lourd et ne publie ni l'un ni l'autre.</p>
     </div>`,
-    note(`Source : Hyperliquid (positions publiques de ${fmt(L.accounts)} comptes du classement : les plus gros et les plus actifs de la semaine). ${updated('liquidations')}`),
+    note(`Sources : Hyperliquid (positions publiques de ${fmt(L.accounts)} comptes du classement : les plus gros, les plus gagnants et les plus actifs de la semaine), OKX (ordres de liquidation publics). Carte : ${updated('liquidations')} Liquidations OKX : ${updated('okxLiq')}`),
   ].join('');
 }
+const heatSpan = (list, slot) => {
+  const h = Math.round(((list.at(-1)[0] - list[0][0] + 1) * slot) / 60);
+  return h >= 48 ? `${Math.floor(h / 24)} jours` : h >= 1 ? `${h} heure${h > 1 ? 's' : ''}` : `${(list.at(-1)[0] - list[0][0] + 1) * slot} minutes`;
+};
 
 // Gros comptes Hyperliquid : part de l'argent à l'achat, par groupe de comptes (js/hyperliquid-lib.js).
 const share0 = v => (v == null ? '—' : `${fmt(Math.round(v), 0)} %`);
@@ -1166,9 +1263,34 @@ function yearTicks(start, end, width) {
   for (let y = step; y * 12 <= end + 1e-9; y += step) out.push([y * 12, `${y} an${y > 1 ? 's' : ''}`]);
   return out;
 }
+// Plusieurs panneaux qui partagent l'axe horizontal (par exemple le prix au-dessus, un indicateur dessous).
+function panes(list, o) {
+  charts.push({ panes: list, o });
+  return `<div class="mk-chart t-chart" data-chart="${charts.length - 1}"></div>`;
+}
+// Carte de chaleur des liquidations (js/liq-heatmap.js).
+function heatmap(snaps, o) {
+  charts.push({ heat: snaps, o });
+  return `<div class="mk-chart t-chart hm" data-chart="${charts.length - 1}"></div>`;
+}
 function drawCharts(root) {
   for (const box of root.querySelectorAll('[data-chart]')) {
-    const { lines, o } = charts[Number(box.dataset.chart)];
+    const c = charts[Number(box.dataset.chart)];
+    if (c.heat) {
+      drawHeat(box, c.heat, { ...c.o, fmtPrice: v => `${px(v)} $`, fmtUsd: mUsd, fmtTime: slotTime(c.o.slot) });
+      continue;
+    }
+    if (c.panes) {
+      const xs = c.panes.flatMap(p => p.lines.flatMap(l => l.pts.map(q => q[0])));
+      drawPanes(box, c.panes.map(p => ({
+        title: p.title, h: p.h || 160, fmt: p.y, axis: p.axis, ref: p.ref, bars: p.bars, reverse: true,
+        lines: p.lines.map(l => ({ key: l.key || l.name, label: l.name, pts: l.pts, cls: l.cls || '', keyCls: l.cls || '' })),
+      })), Math.min(...xs), Math.max(...xs), {
+        xLabel: c.o.x, xTicks: c.o.ticks || (c.o.dates ? undefined : numTicks(c.o.tick || c.o.x)), snap: c.o.snap, tolerance: c.o.tolerance, marks: c.o.marks,
+      });
+      continue;
+    }
+    const { lines, o } = c;
     const xs = lines.flatMap(l => l.pts.map(p => p[0]));
     drawPanes(box, [{
       title: o.title, h: 230, fmt: o.y, axis: o.axis, ref: o.ref, log: o.log, bars: lines.some(l => l.bars), reverse: true,

@@ -1121,3 +1121,7 @@ body.jb-locked { overflow: hidden; }
 .ac-w-dots i { animation: ac-pop .25s ease-out both; }
 @keyframes ac-pop { from { transform: scale(0); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ac-w-dots i { animation: none; } }
+/* Outils, Liquidations : carte de chaleur (js/liq-heatmap.js). */
+.mk-chart .hm-long { fill: var(--down); } .mk-chart .hm-short { fill: var(--up); }
+.mk-chart .hm-price { fill: none; stroke-width: 1.6; }
+.mk-chart .hm-cell { fill: none; stroke: var(--fg); stroke-width: 1.2; }

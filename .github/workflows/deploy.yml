@@ -54,7 +54,7 @@ jobs:
         if: env.PUBLISH == 'true'
         run: |
           mkdir -p previous
-          for f in projects market setups setups-court news alerts marche outils scanner; do
+          for f in projects market setups setups-court news alerts marche outils liq-history scanner; do
             # ?t= : passe le cache de GitHub Pages (10 min), sinon on compare avec une version d'il y a 2 passages.
             curl -fsSL --retry 3 --retry-all-errors "${{ steps.pages.outputs.base_url }}/data/$f.json?t=$(date +%s)" -o "previous/$f.json" || echo "Pas encore de $f.json en ligne."
           done
@@ -166,7 +166,7 @@ jobs:
       - name: Compléter avec la version déjà en ligne
         run: |
           mkdir -p _site/data
-          for f in projects market setups setups-court news marche outils scanner; do
+          for f in projects market setups setups-court news marche outils liq-history scanner; do
             if [ ! -s "_site/data/$f.json" ] && [ -s "previous/$f.json" ]; then
               cp "previous/$f.json" "_site/data/$f.json"
               echo "$f.json : version déjà en ligne conservée."

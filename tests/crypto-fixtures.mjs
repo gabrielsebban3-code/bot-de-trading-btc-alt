@@ -78,8 +78,8 @@ export function routeCrypto(data, url) {
         if (q('instType') === 'SWAP') {
           // Mêmes marchés que les Setups (avec leur catégorie), plus XRP, et le levier maximum de chacun.
           const lever = new Map(COINS.map(c => [c[1], c[6]]));
-          return ok([...ASSETS.map(([s]) => ({ instId: `${s}-USDT-SWAP`, settleCcy: 'USDT', state: 'live', instCategory: ['CL', 'NG'].includes(s) ? '4' : '1', lever: String(lever.get(s) ?? 20) })),
-            { instId: 'XRP-USDT-SWAP', settleCcy: 'USDT', state: 'live', instCategory: '1', lever: '75' }]);
+          return ok([...ASSETS.map(([s]) => ({ instId: `${s}-USDT-SWAP`, settleCcy: 'USDT', state: 'live', instCategory: ['CL', 'NG'].includes(s) ? '4' : '1', lever: String(lever.get(s) ?? 20), ctVal: s === 'BTC' ? '0.01' : '0.1' })),
+            { instId: 'XRP-USDT-SWAP', settleCcy: 'USDT', state: 'live', instCategory: '1', lever: '75', ctVal: '100' }]);
         }
         return undefined;
       case '/api/v5/market/candles':
