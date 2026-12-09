@@ -77,3 +77,13 @@ test('suggest : stop loin → attendre un meilleur prix, entrée entre le prix p
     assert.ok(w.fill > 0 && w.fill <= 100);
   }
 });
+
+test('setupEdge : chance annoncée moyenne contre objectifs vraiment touchés, trades en jeu et doublons ignorés', async () => {
+  const { setupDist, setupEdge, ATR_K } = await import('../js/objectif-lib.js');
+  const t = { id: 'a', entry: 100, sl: 98, tp: [110], atr: 2 * ATR_K, outcome: 'tp', tpHit: true };
+  const d = setupDist(t);
+  assert.ok(Math.abs(d.b - Math.log(100 / 98) / 0.02) < 1e-9 && d.a > d.b);
+  const r = setupEdge([t, t, { ...t, id: 'b', tpHit: false, outcome: 'sl' }, { ...t, id: 'c', outcome: 'open' }, { id: 'd' }], () => 20);
+  assert.deepEqual(r, { n: 2, said: 20, real: 50 });
+  assert.equal(setupEdge([], () => 1), null);
+});

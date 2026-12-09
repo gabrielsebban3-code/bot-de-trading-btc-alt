@@ -168,3 +168,30 @@ export function suggest(c) {
   }
   return { now, ideas: out, bestRes: shape?.res ?? null };
 }
+
+// Trades des Setups. Leur agitation vient de l'ATR quotidien noté au signal (moyenne des plus hauts − plus bas) :
+// mouvement typique d'une journée ≈ ATR / 1,3. Testé le 2026-12-09 avec 1,0, 1,3 et 1,6 : le résultat change peu.
+export const ATR_K = 1.3;
+export const setupTarget = t => t.tp?.[0] ?? t.tp1;
+export function setupDist(t) {
+  const tp = setupTarget(t);
+  if (!(t?.entry > 0 && t.sl > 0 && tp > 0 && t.atr > 0)) return null;
+  const sd = t.atr / ATR_K / t.entry;
+  return { sd, a: Math.abs(Math.log(tp / t.entry)) / sd, b: Math.abs(Math.log(t.sl / t.entry)) / sd };
+}
+
+// Les setups terminés font-ils mieux que le hasard ? chanceFor(t, a, b) : chance annoncée par l'outil (en %) pour ce trade.
+// Renvoie { n, said, real } : chance moyenne annoncée et part réelle des trades qui ont touché leur objectif, en %.
+export function setupEdge(trades, chanceFor) {
+  let said = 0, real = 0, n = 0;
+  const seen = new Set();
+  for (const t of trades || []) {
+    if (!t || seen.has(t.id) || !t.outcome || t.outcome === 'open') continue;
+    seen.add(t.id);
+    const d = setupDist(t);
+    const p = d && chanceFor(t, d.a, d.b);
+    if (p == null) continue;
+    said += p; real += t.tpHit ? 100 : 0; n++;
+  }
+  return n ? { n, said: said / n, real: real / n } : null;
+}

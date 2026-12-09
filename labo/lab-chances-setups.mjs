@@ -38,3 +38,6 @@ const med = x => { const v = [...x].sort((p, q) => p - q); return v[Math.floor(v
 console.log(`LAB distances médianes (k=1,3) : objectif ${med(rows.map(r => r[3]))} journées, stop ${med(rows.map(r => r[4]))} journées`);
 const txt = JSON.stringify(rows);
 for (let i = 0, n = Math.ceil(txt.length / 4000); i < n; i++) console.log(`LAB_DATA ${i + 1}/${n} ${txt.slice(i * 4000, (i + 1) * 4000)}`);
+const keep = t => ({ id: t.id, symbol: t.symbol, dir: t.dir, time: t.time, entry: t.entry, sl: t.sl, tp: [t.tp1 ?? t.tp?.[0]], atr: t.atr, outcome: t.outcome, tpHit: t.tpHit ?? null });
+const all = JSON.stringify([...(setups.history || []), ...(setups.live || [])].filter(t => t.atr).map(keep));
+for (let i = 0, n = Math.ceil(all.length / 4000); i < n; i++) console.log(`LAB_SETUPS ${i + 1}/${n} ${all.slice(i * 4000, (i + 1) * 4000)}`);

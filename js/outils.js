@@ -6,7 +6,7 @@ import { drawPanes } from './chart.js';
 import { averageEntry, compound, convert, dca, dcaProjection, num, percentile, riskReward, streaks } from './outils-lib.js';
 import { afterStats, annualFunding, changeOver, flowSummary, pastRanks, rankOf, rolling } from './outils-data.js';
 import { sourceLate, sourceTime } from './fresh-lib.js';
-import { GRID, REAL, hitChance, per100 as per100Lib, suggest } from './objectif-lib.js';
+import { GRID, REAL, hitChance, per100 as per100Lib, setupDist, setupEdge, setupTarget, suggest } from './objectif-lib.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 import { LIQ_COINS } from './liquidations-lib.js';
@@ -829,21 +829,28 @@ function objectifTool() {
   if (!(v.entry > 0 && v.stop > 0 && v.target > 0)) return missing();
   const side = v.target > v.entry && v.stop < v.entry ? 'long' : v.target < v.entry && v.stop > v.entry ? 'short' : null;
   if (!side) return note("L'objectif et le stop doivent être de chaque côté du prix d'entrée : objectif au-dessus et stop en dessous pour un achat, l'inverse pour une vente.", 'warn-inline');
-  const sym = a.toUpperCase();
-  const sd = vol / 100 / Math.sqrt(365); // mouvement typique d'une journée (fraction)
+  // Trade venu d'un setup (bouton « Tester ce trade ») : tant que ses prix ne sont pas modifiés, on prend l'agitation de
+  // sa crypto au moment du signal (ATR noté par le setup) au lieu de celle du BTC ou de l'ETH aujourd'hui.
+  const S = state.setup;
+  const same = (x, y) => Math.abs(x - y) <= Math.abs(y) * 1e-9;
+  const fromS = S && S.asset === a && same(v.entry, S.t.entry) && same(v.stop, S.t.sl) && same(v.target, setupTarget(S.t)) ? S : null;
+  const sym = fromS ? fromS.t.symbol : a.toUpperCase();
+  const sd = fromS ? setupDist(fromS.t).sd : vol / 100 / Math.sqrt(365); // mouvement typique d'une journée (fraction)
   const tg = Math.abs(v.target / v.entry - 1) * 100, st = Math.abs(v.stop / v.entry - 1) * 100;
   const dA = Math.abs(Math.log(v.target / v.entry)) / sd, dB = Math.abs(Math.log(v.stop / v.entry)) / sd;
   // Correction mesurée par le test sur des années jamais vues : si l'outil y a été trop optimiste, on baisse
   // la chance de l'objectif dans la même proportion (le reste est réparti entre stop et « rien » comme ils le sont déjà).
   const k = Math.min(1, T[hz].test.real / T[hz].test.said);
-  const chanceAt = (x, y, h) => {
-    const kh = Math.min(1, T[h].test.real / T[h].test.said);
-    const c = hitChance(T, h, x, y);
+  const corrected = (Tb, x, y, h) => {
+    if (!Tb?.[h]) return null;
+    const kh = Math.min(1, Tb[h].test.real / Tb[h].test.said);
+    const c = hitChance(Tb, h, x, y);
     if (!c) return c;
     const t = c.target * kh, rest = c.stop + c.none;
     const stop = c.stop + (c.target - t) * (rest > 0 ? c.stop / rest : 1);
     return { ...c, target: t, stop, none: Math.max(0, 100 - t - stop) };
   };
+  const chanceAt = (x, y, h) => corrected(T, x, y, h);
   const chance = (x, y) => chanceAt(x, y, hz);
   const p = chance(dA, dB);
   const fee = v.fee ?? 0;
@@ -864,7 +871,7 @@ function objectifTool() {
         : res >= 10 ? { cls: 'good', title: 'Trade bien construit', why: `Avec ces distances, un trade comme celui-ci a été plutôt gagnant sur l'historique. Ça ne dit pas si le prix va monter ou baisser : il te faut quand même une bonne raison d'entrer.` }
           : { cls: 'mid', title: 'Trade équilibré', why: "Ni bon ni mauvais en soi : sur l'historique, un trade comme celui-ci est à peu près à zéro. Ce qui fera la différence, c'est ton point d'entrée (un setup)." };
   // Pistes pour le rendre plus réalisable, quand il ne l'est pas (verdict rouge, objectif touché moins d'une fois sur 3, ou stop très loin).
-  const fixes = verdict.cls === 'bad' || p.target < REAL || dB > 15 || (res <= -5 && dB >= 3)
+  const fixes = fromS ? null : verdict.cls === 'bad' || p.target < REAL || dB > 15 || (res <= -5 && dB >= 3)
     ? suggest({ chance: (x, y, h) => chanceAt(x, y, h), side, entry: v.entry, dA, dB, sd, hz, fee }) : null;
   // Même stop, objectifs à 1, 2, 3, 5 et 8 fois la distance du stop : la chance baisse quand l'objectif s'éloigne.
   const ladder = [1, 2, 3, 5, 8].map(k => {
@@ -873,6 +880,7 @@ function objectifTool() {
     return x && { k, pt: x.target, ps: x.stop, res: per100(x.target, x.stop, st * k), out: x.outside };
   }).filter(l => l && !l.out && st * l.k <= 100);
   return [
+    fromS ? setupBox(fromS, { sd, hz, p, sur100, edge: setupEdge(fromS.history, (t, x, y) => corrected(state.outils.objectif[t.symbol === 'ETH' ? 'eth' : 'btc'], x, y, 30)?.target) }) : '',
     `<div class="t-verdict ${verdict.cls}"><span class="k">${word} ${sym} · ${hz} jours</span><b>${verdict.title}</b><p>${verdict.why}</p>
       <div class="t-bar" role="img" aria-label="Sur 10 trades : ${ten(p.target)} à l'objectif, ${ten(p.stop)} au stop, ${ten(p.none)} sans rien toucher">
         <span class="w" style="width:${p.target}%"></span><span class="l" style="width:${p.stop}%"></span><span class="n" style="width:${p.none}%"></span></div>
@@ -902,6 +910,28 @@ function objectifTool() {
     note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. Le test : on construit l'outil avec les prix d'avant ${day(T[hz].test.mid)} seulement, puis on compare, pour des trades courants (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop), la chance annoncée et ce qui s'est vraiment passé ensuite. ${k < 0.99 ? `L'outil y a été un peu trop optimiste : les chiffres affichés plus haut sont déjà baissés d'autant. ` : ''}Achats et ventes sont comptés ensemble : sinon la forte hausse passée du prix rendrait les achats trop optimistes. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. ${updated(`bougie_${state.v.lsAsset}`)}`),
   ].join('');
 }
+// Encadré d'un trade venu d'un setup : d'où vient l'agitation, et ce que les vrais setups ont fait face au hasard.
+function setupBox({ t, asset }, { sd, hz, p, sur100, edge }) {
+  const dayTxt = new Date(t.time).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+  const ref = asset === 'eth' ? "l'ETH" : 'du BTC';
+  const alt = !['BTC', 'ETH'].includes(t.symbol);
+  const better = edge && edge.real >= edge.said + 5, worse = edge && edge.real <= edge.said - 5;
+  return `<div class="t-setup"><span class="k">Trade du setup ${esc(t.symbol)} · ${t.dir === 'long' ? 'achat' : 'vente'} du ${dayTxt}</span>
+    <p>Agitation${alt ? ` de ${esc(t.symbol)}` : ''} au moment du signal : ${fmt(sd * 100, 1)} % par jour, tirée du setup. Les chances viennent de l'historique ${asset === 'eth' ? 'de ' : ''}${ref}${alt ? `, faute d'années de données sur ${esc(t.symbol)} : sa façon de bouger est proche, pas identique` : ''}.</p>
+    ${edge && edge.n >= 20 ? `<p><b>Ce que disent les vrais setups</b>Les ${edge.n} setups terminés des 12 derniers mois : pris un jour au hasard, des trades avec les mêmes distances auraient touché l'objectif ${sur100(edge.said)} en 30 jours. Les setups l'ont touché ${sur100(edge.real)}. ${better ? "Le moment d'entrée a donc fait mieux que le hasard." : worse ? "Ils ont donc fait moins bien que le hasard." : 'Ils ont donc fait à peu près comme le hasard.'} ${edge.n} trades, c'est peu : ${better || worse ? "l'écart est net, mais le chiffre exact peut encore bouger" : 'le chiffre peut encore bouger'}.</p>` : ''}
+    <p class="t-fix-warn">Le verdict ci-dessous (${sur100(p.target)} en ${hz} jours) vaut pour un trade pris au hasard. Un setup attend un moment précis pour entrer : garde son plan. <a href="#setup/${encodeURIComponent(t.id)}">Retour à la fiche du trade</a></p></div>`;
+}
+
+// Bouton « Tester ce trade » d'une fiche trade : remplit l'outil avec ses prix et garde son agitation.
+export function testTrade(t, history) {
+  const asset = t.symbol === 'ETH' ? 'eth' : 'btc';
+  state.setup = { t, asset, history };
+  Object.assign(state.v, { lsAsset: asset, entry: String(t.entry), stop: String(t.sl), target: String(setupTarget(t)), hz: '30' });
+  state.tool = 'objectif';
+  save();
+  location.hash = 'outils/objectif';
+}
+
 // Bloc « Comment le rendre réalisable » : chaque piste dit quoi changer, pourquoi (avec les chiffres) et ce que ça donne.
 function fixBlock({ now, ideas, bestRes }, { side, hz, sd, money100, sur100 }) {
   const sgT = side === 'long' ? '+' : '−', sgS = side === 'long' ? '−' : '+';
