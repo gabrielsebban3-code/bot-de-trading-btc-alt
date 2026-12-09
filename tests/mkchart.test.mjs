@@ -1,7 +1,7 @@
 // Graphique en bougies de l'onglet Marché : pages OKX, bougie en direct, moyennes, semaines, funding, open interest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, HOUR, PER_PAGE, TFS, ageText, applyTick, bucket, lastPer, weeklyFlows, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, toWeeks, valueAt } from '../js/mkchart-lib.js';
+import { DAY, HOUR, PER_PAGE, TFS, ageText, applyTick, bucket, lastPer, supplyCandles, weeklyFlows, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, toWeeks, valueAt } from '../js/mkchart-lib.js';
 
 const row = (t, c, confirm = '1') => [String(t), String(c - 1), String(c + 2), String(c - 2), String(c), '10', '100', String(c * 10), confirm];
 const bar = (t, c, closed = true) => ({ t, o: c - 1, h: c + 2, l: c - 2, c, v: c * 10, closed });
@@ -112,4 +112,14 @@ test('weeklyFlows : argent entré ou sorti chaque semaine, semaine en cours comp
   const pts = [[mon - DAY, 100], [mon + 2 * DAY, 103], [mon + 6 * DAY, 105], [mon + 8 * DAY, 101]];
   assert.deepEqual(weeklyFlows(pts), [[mon, 5], [mon + 7 * DAY, -4]]);
   assert.deepEqual(weeklyFlows([]), []);
+});
+
+test('supplyCandles : bougies du total de stablecoins, ouverture = clôture d\'avant', () => {
+  const mon = Date.UTC(2026, 11, 7);
+  const pts = [[mon - DAY, 100], [mon, 98], [mon + 2 * DAY, 104], [mon + 6 * DAY, 103], [mon + 7 * DAY, 101]];
+  const w = supplyCandles(pts, true);
+  assert.deepEqual(w, [{ t: mon, o: 100, h: 104, l: 98, c: 103 }, { t: mon + 7 * DAY, o: 103, h: 103, l: 101, c: 101 }]);
+  const d = supplyCandles(pts, false);
+  assert.equal(d.length, 4);
+  assert.deepEqual(d[0], { t: mon, o: 100, h: 100, l: 98, c: 98 });
 });

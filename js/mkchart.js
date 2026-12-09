@@ -3,7 +3,7 @@
 // les 15 secondes. Volume et moyennes 50 / 200 sur le prix ; funding, open interest, Fear & Greed et stablecoins
 // en panneaux dessous, sur le même axe du temps. Pincer ou molette pour zoomer, glisser pour se déplacer.
 import { esc, fmt, money, price } from './format.js';
-import { TFS, ageText, applyTick, bucket, lastPer, weeklyFlows, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
+import { TFS, ageText, applyTick, bucket, lastPer, supplyCandles, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
 const OKX = 'https://www.okx.com/api/v5';
@@ -129,7 +129,7 @@ function shell() {
       <li><b>Funding</b> : ce que paient les acheteurs à levier aux vendeurs (ou l'inverse) toutes les 8 heures sur OKX. Très positif : trop de monde parie à la hausse. Négatif : les vendeurs paient.</li>
       <li><b>Open interest</b> : la valeur des paris à levier encore ouverts sur OKX. S'il chute d'un coup, des positions viennent d'être liquidées.</li>
       <li><b>Fear &amp; Greed</b> : l'humeur du marché crypto, de 0 (peur extrême) à 100 (euphorie). Un chiffre par jour.</li>
-      <li><b>Stablecoins</b> : l'argent en dollars numériques prêt à acheter de la crypto. Chaque barre montre combien est entré (vert) ou sorti (rouge) pendant la semaine. Beaucoup d'entrées : de l'argent frais arrive sur le marché.</li>
+      <li><b>Stablecoins</b> : l'argent en dollars numériques prêt à acheter de la crypto. Bougie verte : de l'argent est entré ; rouge : il est sorti. En vue Semaine, une bougie = une semaine ; sinon, une bougie = un jour (la source ne donne qu'un chiffre par jour).</li>
     </ul><p class="muted">Funding et open interest sont ceux de la crypto choisie, sur OKX seulement, avec quelques mois d'historique. Fear &amp; Greed et stablecoins concernent tout le marché.</p></details>`;
 }
 
@@ -256,25 +256,29 @@ async function draw() {
     if (!pts?.length) { panes.push({ k, pts: [], empty: true }); return; }
     const idx = panes.filter(p => !p.empty).length + 1;
     const spec = PANE_SPEC[k];
-    // Funding et stablecoins : des blocs pleins, verts au-dessus de zéro et rouges en dessous ; chaque valeur
-    // tient jusqu'à la suivante (8 h pour le funding, une semaine pour les stablecoins).
-    const blocks = k === 'funding' || k === 'stables';
     const common = { lastValueVisible: true, priceLineVisible: false, priceFormat: { type: 'custom', formatter: spec.fmt, minMove: spec.minMove } };
-    const s = blocks
-      ? chart.addSeries(L.BaselineSeries, { ...common, baseValue: { type: 'price', price: 0 }, lineType: 1, lineWidth: 1, crosshairMarkerVisible: false,
-        topLineColor: col.up, topFillColor1: alpha(col.up, 0.55), topFillColor2: alpha(col.up, 0.55),
-        bottomLineColor: col.down, bottomFillColor1: alpha(col.down, 0.55), bottomFillColor2: alpha(col.down, 0.55) }, idx)
-      : chart.addSeries(L.LineSeries, { ...common, color: col.fg2, lineWidth: 2, lineType: k === 'fng' ? 1 : 0,
-        ...(k === 'fng' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}) }, idx);
     const first = bars[0].t;
     const shown = pts.filter(p => p[0] >= first - tf.ms);
-    const data = shown.map(([t, v]) => ({ time: sec(t), value: v }));
-    // Le dernier bloc s'étire jusqu'à la dernière bougie (semaine ou période de funding en cours).
-    if (blocks && data.length && T(bars.at(-1)) > data.at(-1).time) data.push({ time: T(bars.at(-1)), value: data.at(-1).value });
-    s.setData(data);
+    let s;
+    if (k === 'stables') {
+      // Vraies bougies du total en circulation : verte = de l'argent est entré, rouge = il est sorti.
+      s = chart.addSeries(L.CandlestickSeries, { ...common, priceFormat: { type: 'custom', formatter: big, minMove: 1 },
+        upColor: col.up, downColor: col.down, borderVisible: false, wickUpColor: col.up, wickDownColor: col.down }, idx);
+      s.setData(shown.map(([t, , b]) => ({ time: sec(t), open: b.o, high: b.h, low: b.l, close: b.c })));
+    } else if (k === 'funding') {
+      // Funding : une ligne, verte au-dessus de zéro et rouge en dessous, avec un léger fondu.
+      s = chart.addSeries(L.BaselineSeries, { ...common, baseValue: { type: 'price', price: 0 }, lineWidth: 2, crosshairMarkerVisible: false,
+        topLineColor: col.up, topFillColor1: alpha(col.up, 0.25), topFillColor2: alpha(col.up, 0.02),
+        bottomLineColor: col.down, bottomFillColor1: alpha(col.down, 0.02), bottomFillColor2: alpha(col.down, 0.25) }, idx);
+      s.setData(shown.map(([t, v]) => ({ time: sec(t), value: v })));
+    } else {
+      s = chart.addSeries(L.LineSeries, { ...common, color: col.fg2, lineWidth: 2, lineType: k === 'fng' ? 1 : 0,
+        ...(k === 'fng' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}) }, idx);
+      s.setData(shown.map(([t, v]) => ({ time: sec(t), value: v })));
+    }
     s.priceScale().applyOptions({ scaleMargins: { top: 0.18, bottom: 0.06 } });
     if (k === 'fng') for (const [v, c] of [[25, col.down], [75, col.up]]) s.createPriceLine({ price: v, color: alpha(c, 0.6), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-    if (k === 'funding' || k === 'stables') s.createPriceLine({ price: 0, color: col.line, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+    if (k === 'funding') s.createPriceLine({ price: 0, color: col.line, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
     panes.push({ k, pts: shown, s, idx, from: shown[0]?.[0] });
   });
   view = { L, tf, sym: st.sym, bars, d, col, T, cdl, vol, ma50, ma200, panes: panes.filter(p => !p.empty), skipped: panes.filter(p => p.empty).map(p => p.k) };
@@ -291,13 +295,13 @@ const PANE_SPEC = {
   funding: { title: s => `Funding ${s} (% toutes les 8 h)`, fmt: fundTxt, minMove: 1e-6 },
   oi: { title: s => `Open interest ${s} (OKX)`, fmt: big, minMove: 1 },
   fng: { title: () => 'Fear & Greed (0 = peur, 100 = euphorie)', fmt: v => fmt(v, 0), minMove: 1 },
-  stables: { title: () => 'Stablecoins entrés (+) ou sortis (−) par semaine', fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${big(Math.abs(v))}`, minMove: 1 },
+  stables: { title: () => 'Stablecoins en circulation (verte = entrées)', fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${big(Math.abs(v))}`, minMove: 1 },
 };
 
 async function paneData(k, tf) {
   if (k === 'funding') return bucket(await funding(st.sym).catch(() => []), tf.ms);
   if (k === 'oi') return lastPer(await openInterest(st.sym, tf).catch(() => []), tf.ms);
-  if (k === 'stables') return weeklyFlows(fromDays(site?.series?.stables?.points));
+  if (k === 'stables') return supplyCandles(fromDays(site?.series?.stables?.points), tf.key === 'w1').map(b => [b.t, b.c - b.o, b]);
   return lastPer(fromDays(site?.series?.[k]?.points), tf.ms);
 }
 
@@ -390,7 +394,7 @@ function readout(k) {
   if (st.on.ma200 && ma200.v[i] != null) parts.push(item('m200', 'Moy. 200', price(ma200.v[i])));
   for (const p of view.panes) {
     const v = valueAt(p.pts, b.t + (b.closed ? tf.ms - 1 : 0));
-    const label = { funding: 'Funding', oi: 'Open interest', fng: 'Fear & Greed', stables: 'Stablecoins (semaine)' }[p.k];
+    const label = { funding: 'Funding', oi: 'Open interest', fng: 'Fear & Greed', stables: tf.key === 'w1' ? 'Stablecoins (semaine)' : 'Stablecoins (jour)' }[p.k];
     parts.push(item('', label, v == null ? '—' : PANE_SPEC[p.k].fmt(v)));
   }
   el.classList.toggle('touch', k != null);

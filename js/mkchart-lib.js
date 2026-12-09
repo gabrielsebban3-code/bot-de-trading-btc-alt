@@ -150,6 +150,26 @@ export function weeklyFlows(points) {
   return out;
 }
 
+// Bougies du total de stablecoins en circulation : une par semaine en vue Semaine, une par jour sinon (la source
+// ne donne qu'un chiffre par jour). Ouverture = total à la fin de la bougie d'avant, donc une bougie verte = de l'argent
+// est entré, rouge = il est sorti, et la taille du corps = le montant.
+export function supplyCandles(points, weekly) {
+  const groups = new Map();
+  for (const [t, v] of points) {
+    const k = weekly ? t - ((new Date(t).getUTCDay() + 6) % 7) * DAY - (t % DAY) : t - (t % DAY);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(v);
+  }
+  const out = [];
+  let prev = null;
+  for (const [t, vs] of [...groups].sort((a, b) => a[0] - b[0])) {
+    const c = vs.at(-1);
+    if (prev != null) out.push({ t, o: prev, h: Math.max(prev, ...vs), l: Math.min(prev, ...vs), c });
+    prev = c;
+  }
+  return out;
+}
+
 // Dernière valeur connue à l'instant t (pour la ligne de lecture), ou null si la série commence après.
 export function valueAt(points, t) {
   let lo = 0, hi = points.length - 1, best = null;
