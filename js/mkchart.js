@@ -129,7 +129,7 @@ function shell() {
       <li><b>Funding</b> : ce que paient les acheteurs à levier aux vendeurs (ou l'inverse) toutes les 8 heures sur OKX. Très positif : trop de monde parie à la hausse. Négatif : les vendeurs paient.</li>
       <li><b>Open interest</b> : la valeur des paris à levier encore ouverts sur OKX. S'il chute d'un coup, des positions viennent d'être liquidées.</li>
       <li><b>Fear &amp; Greed</b> : l'humeur du marché crypto, de 0 (peur extrême) à 100 (euphorie). Un chiffre par jour.</li>
-      <li><b>Stablecoins</b> : l'argent en dollars numériques prêt à acheter de la crypto. Bougie verte : de l'argent est entré ; rouge : il est sorti. En vue Semaine, une bougie = une semaine ; sinon, une bougie = un jour (la source ne donne qu'un chiffre par jour).</li>
+      <li><b>Stablecoins</b> : l'argent en dollars numériques prêt à acheter de la crypto. Les bougies partent d'une ligne zéro : vers le haut en vert quand de l'argent entre sur le marché crypto, vers le bas en rouge quand il sort. En vue Semaine, une bougie = une semaine ; sinon, une bougie = un jour (la source ne donne qu'un chiffre par jour).</li>
     </ul><p class="muted">Funding et open interest sont ceux de la crypto choisie, sur OKX seulement, avec quelques mois d'historique. Fear &amp; Greed et stablecoins concernent tout le marché.</p></details>`;
 }
 
@@ -261,10 +261,11 @@ async function draw() {
     const shown = pts.filter(p => p[0] >= first - tf.ms);
     let s;
     if (k === 'stables') {
-      // Vraies bougies du total en circulation : verte = de l'argent est entré, rouge = il est sorti.
-      s = chart.addSeries(L.CandlestickSeries, { ...common, priceFormat: { type: 'custom', formatter: big, minMove: 1 },
+      s = chart.addSeries(L.CandlestickSeries, { ...common,
         upColor: col.up, downColor: col.down, borderVisible: false, wickUpColor: col.up, wickDownColor: col.down }, idx);
-      s.setData(shown.map(([t, , b]) => ({ time: sec(t), open: b.o, high: b.h, low: b.l, close: b.c })));
+      // Chaque bougie part de la ligne zéro : vers le haut (verte) l'argent entré, vers le bas (rouge) l'argent sorti.
+      s.setData(shown.map(([t, f]) => ({ time: sec(t), open: 0, high: Math.max(0, f), low: Math.min(0, f), close: f })));
+      s.createPriceLine({ price: 0, color: col.muted, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
     } else if (k === 'funding') {
       // Funding : une ligne, verte au-dessus de zéro et rouge en dessous, avec un léger fondu.
       s = chart.addSeries(L.BaselineSeries, { ...common, baseValue: { type: 'price', price: 0 }, lineWidth: 2, crosshairMarkerVisible: false,
@@ -295,7 +296,7 @@ const PANE_SPEC = {
   funding: { title: s => `Funding ${s} (% toutes les 8 h)`, fmt: fundTxt, minMove: 1e-6 },
   oi: { title: s => `Open interest ${s} (OKX)`, fmt: big, minMove: 1 },
   fng: { title: () => 'Fear & Greed (0 = peur, 100 = euphorie)', fmt: v => fmt(v, 0), minMove: 1 },
-  stables: { title: () => 'Stablecoins en circulation (verte = entrées)', fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${big(Math.abs(v))}`, minMove: 1 },
+  stables: { title: () => 'Stablecoins : entrées (vert) et sorties (rouge)', fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${big(Math.abs(v))}`, minMove: 1 },
 };
 
 async function paneData(k, tf) {
