@@ -1111,7 +1111,7 @@ body.jb-locked { overflow: hidden; }
 .mc-read i.up { color: var(--up); } .mc-read i.down { color: var(--down); }
 .mc-read .m50 { color: var(--s-ma50); } .mc-read .m200 { color: var(--s-ma200); }
 .mc-chart { height: 320px; position: relative; touch-action: pan-y; }
-.mc-pane { position: absolute; left: 4px; z-index: 3; font-size: 11px; color: var(--fg2); background: var(--panel); padding: 0 4px; border-radius: 4px; pointer-events: none; }
+.mc-pane { position: absolute; left: 4px; max-width: calc(100% - 96px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 3; font-size: 11px; color: var(--fg2); background: var(--panel); padding: 0 4px; border-radius: 4px; pointer-events: none; }
 .mc-hint { font-size: 11px; color: var(--muted); margin: -4px 0 0; }
 .mc-help { font-size: 13px; color: var(--fg2); }
 .mc-help summary { cursor: pointer; }

@@ -3,7 +3,8 @@
 // les 15 secondes. Volume et moyennes 50 / 200 sur le prix ; funding, open interest, Fear & Greed et stablecoins
 // en panneaux dessous, sur le même axe du temps. Pincer ou molette pour zoomer, glisser pour se déplacer.
 import { esc, fmt, money, price } from './format.js';
-import { TFS, ageText, applyTick, bucket, lastPer, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
+import { DAY } from './mkchart-lib.js';
+import { TFS, ageText, applyTick, bucket, lastPer, weeklyFlows, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
 const OKX = 'https://www.okx.com/api/v5';
@@ -129,7 +130,7 @@ function shell() {
       <li><b>Funding</b> : ce que paient les acheteurs à levier aux vendeurs (ou l'inverse) toutes les 8 heures sur OKX. Très positif : trop de monde parie à la hausse. Négatif : les vendeurs paient.</li>
       <li><b>Open interest</b> : la valeur des paris à levier encore ouverts sur OKX. S'il chute d'un coup, des positions viennent d'être liquidées.</li>
       <li><b>Fear &amp; Greed</b> : l'humeur du marché crypto, de 0 (peur extrême) à 100 (euphorie). Un chiffre par jour.</li>
-      <li><b>Stablecoins</b> : l'argent en dollars numériques prêt à acheter de la crypto. Un chiffre par jour.</li>
+      <li><b>Stablecoins</b> : l'argent en dollars numériques prêt à acheter de la crypto. Chaque barre montre combien est entré (vert) ou sorti (rouge) pendant la semaine. Beaucoup d'entrées : de l'argent frais arrive sur le marché.</li>
     </ul><p class="muted">Funding et open interest sont ceux de la crypto choisie, sur OKX seulement, avec quelques mois d'historique. Fear &amp; Greed et stablecoins concernent tout le marché.</p></details>`;
 }
 
@@ -257,18 +258,30 @@ async function draw() {
     const idx = panes.filter(p => !p.empty).length + 1;
     const spec = PANE_SPEC[k];
     const intraday = tf.time;
-    const asBars = k === 'funding' && !intraday;
+    // Stablecoins : une barre par semaine (verte = argent entré, rouge = sorti), à toutes les échelles.
+    const asBars = (k === 'funding' && !intraday) || k === 'stables';
     const s = chart.addSeries(asBars ? L.HistogramSeries : L.LineSeries, {
-      color: col.fg2, lineWidth: 2, lineType: k === 'funding' || k === 'fng' || k === 'stables' ? 1 : 0, lastValueVisible: true, priceLineVisible: false,
+      color: col.fg2, lineWidth: 2, lineType: k === 'funding' || k === 'fng' ? 1 : 0, lastValueVisible: true, priceLineVisible: false,
       crosshairMarkerVisible: !asBars, priceFormat: { type: 'custom', formatter: spec.fmt, minMove: spec.minMove },
       ...(k === 'fng' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}),
     }, idx);
     const first = bars[0].t;
     const shown = pts.filter(p => p[0] >= first - tf.ms);
-    s.setData(shown.map(([t, v]) => (asBars ? { time: sec(t), value: v, color: alpha(v >= 0 ? col.up : col.down, 0.7) } : { time: sec(t), value: v })));
+    if (k === 'stables' && tf.key !== 'w1') {
+      // Une semaine = un bloc de la largeur de ses bougies ; une semaine sur deux plus claire pour bien les séparer.
+      const data = [];
+      for (const b of bars) {
+        let j = -1;
+        for (let q = shown.length - 1; q >= 0; q--) if (shown[q][0] <= b.t) { j = q; break; }
+        if (j < 0 || b.t - shown[j][0] >= 7 * DAY) { data.push({ time: T(b) }); continue; }
+        const v = shown[j][1];
+        data.push({ time: T(b), value: v, color: alpha(v >= 0 ? col.up : col.down, j % 2 ? 0.75 : 0.45) });
+      }
+      s.setData(data);
+    } else s.setData(shown.map(([t, v]) => (asBars ? { time: sec(t), value: v, color: alpha(v >= 0 ? col.up : col.down, 0.7) } : { time: sec(t), value: v })));
     s.priceScale().applyOptions({ scaleMargins: { top: 0.18, bottom: 0.06 } });
     if (k === 'fng') for (const [v, c] of [[25, col.down], [75, col.up]]) s.createPriceLine({ price: v, color: alpha(c, 0.6), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-    if (k === 'funding') s.createPriceLine({ price: 0, color: col.line, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
+    if (k === 'funding' || k === 'stables') s.createPriceLine({ price: 0, color: col.line, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
     panes.push({ k, pts: shown, s, idx, from: shown[0]?.[0] });
   });
   view = { L, tf, sym: st.sym, bars, d, col, T, cdl, vol, ma50, ma200, panes: panes.filter(p => !p.empty), skipped: panes.filter(p => p.empty).map(p => p.k) };
@@ -285,12 +298,13 @@ const PANE_SPEC = {
   funding: { title: s => `Funding ${s} (% toutes les 8 h)`, fmt: fundTxt, minMove: 1e-6 },
   oi: { title: s => `Open interest ${s} (OKX)`, fmt: big, minMove: 1 },
   fng: { title: () => 'Fear & Greed (0 = peur, 100 = euphorie)', fmt: v => fmt(v, 0), minMove: 1 },
-  stables: { title: () => 'Stablecoins en circulation', fmt: big, minMove: 1 },
+  stables: { title: () => 'Stablecoins entrés (+) ou sortis (−) par semaine', fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${big(Math.abs(v))}`, minMove: 1 },
 };
 
 async function paneData(k, tf) {
   if (k === 'funding') return bucket(await funding(st.sym).catch(() => []), tf.ms);
   if (k === 'oi') return lastPer(await openInterest(st.sym, tf).catch(() => []), tf.ms);
+  if (k === 'stables') return weeklyFlows(fromDays(site?.series?.stables?.points));
   return lastPer(fromDays(site?.series?.[k]?.points), tf.ms);
 }
 
@@ -383,7 +397,7 @@ function readout(k) {
   if (st.on.ma200 && ma200.v[i] != null) parts.push(item('m200', 'Moy. 200', price(ma200.v[i])));
   for (const p of view.panes) {
     const v = valueAt(p.pts, b.t + (b.closed ? tf.ms - 1 : 0));
-    const label = { funding: 'Funding', oi: 'Open interest', fng: 'Fear & Greed', stables: 'Stablecoins' }[p.k];
+    const label = { funding: 'Funding', oi: 'Open interest', fng: 'Fear & Greed', stables: 'Stablecoins (semaine)' }[p.k];
     parts.push(item('', label, v == null ? '—' : PANE_SPEC[p.k].fmt(v)));
   }
   el.classList.toggle('touch', k != null);

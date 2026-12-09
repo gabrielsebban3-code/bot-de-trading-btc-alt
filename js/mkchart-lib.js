@@ -141,6 +141,15 @@ export function lastPer(points, ms) {
   return [...m].sort((a, b) => a[0] - b[0]);
 }
 
+// Entrées nettes de stablecoins par semaine (lundi -> dimanche, UTC), à partir du total en circulation chaque jour :
+// total à la fin de la semaine moins total à la fin de la semaine d'avant. La semaine en cours compte depuis lundi.
+export function weeklyFlows(points) {
+  const ends = lastPer(points, 7 * DAY);
+  const out = [];
+  for (let i = 1; i < ends.length; i++) out.push([ends[i][0], ends[i][1] - ends[i - 1][1]]);
+  return out;
+}
+
 // Dernière valeur connue à l'instant t (pour la ligne de lecture), ou null si la série commence après.
 export function valueAt(points, t) {
   let lo = 0, hi = points.length - 1, best = null;
