@@ -1,4 +1,4 @@
-// Outils, « Objectif avant le stop ? » : la chance que le prix touche l'objectif avant le stop.
+// Outils, « Chances du trade » (ex « Objectif avant le stop ? ») : la chance que le prix touche l'objectif avant le stop.
 // Mesuré sur l'historique, pas sur une formule : pour chaque jour passé, on place un objectif et un stop à des
 // distances exprimées en « jours d'agitation » (1 = le mouvement typique d'une journée à ce moment-là, voir
 // js/fourchette-lib.js), puis on regarde avec les plus hauts et plus bas quotidiens lequel est touché en premier.
@@ -87,4 +87,72 @@ export function hitChance(table, hz, a, b) {
   const lerp = k => (1 - fa) * ((1 - fb) * at(a0, b0, k) + fb * at(a0, b1, k)) + fa * ((1 - fb) * at(a1, b0, k) + fb * at(a1, b1, k));
   const t = lerp(0), s = lerp(1);
   return { target: t, stop: s, none: Math.max(0, 100 - t - s), outside: a > GRID[G - 1] || b > GRID[G - 1] || a < GRID[0] || b < GRID[0] };
+}
+
+// Résultat moyen pour 100 $ risqués : gain si l'objectif est touché, perte si c'est le stop, zéro sinon, moins les frais
+// (pt, ps : chances en % ; tg, st : distances de l'objectif et du stop en % du prix d'entrée ; fee : % par passage).
+export function per100(pt, ps, tg, st, fee = 0) {
+  return 100 * (pt / 100 * tg - ps / 100 * st - 2 * fee) / st;
+}
+
+export const REAL = 35; // chance de l'objectif à partir de laquelle on parle d'un trade « réalisable » (un peu plus d'1 sur 3)
+
+// Pistes pour rendre un trade plus réalisable, toutes chiffrées avec le même tableau.
+// c : { chance(a, b, hz) → { target, stop, none, outside }, side, entry, dA, dB, sd, hz, fee }
+// a, b : distances de l'objectif et du stop en journées d'agitation ; sd : mouvement typique d'une journée (fraction).
+// Renvoie une liste de pistes { id, entry, stop, target, a, b, hz, p, res, ... } ; les prix sont arrondis par l'affichage.
+export function suggest(c) {
+  const dir = c.side === 'long' ? 1 : -1;
+  const at = (from, d) => from * Math.exp(d * c.sd);
+  const pctAbs = (d, s) => Math.abs(Math.exp(s * d * c.sd) - 1) * 100;
+  const build = (id, entry, a, b, hz, extra = {}) => {
+    const p = c.chance(a, b, hz);
+    if (!p) return null;
+    const tg = pctAbs(a, dir), st = pctAbs(b, -dir);
+    return { id, entry, target: at(entry, dir * a), stop: at(entry, -dir * b), a, b, hz, tg, st, p, res: per100(p.target, p.stop, tg, st, c.fee), ...extra };
+  };
+  const now = build('now', c.entry, c.dA, c.dB, c.hz);
+  const out = [];
+  const step = 0.05;
+  // 1. Objectif plus proche, même stop : l'objectif le plus loin qui reste touché au moins REAL % des fois.
+  if (now.p.target < REAL) {
+    let best = null;
+    for (let a = step; a < c.dA - 1e-9; a += step) {
+      const x = c.chance(a, c.dB, c.hz);
+      if (x && !x.outside && x.target >= REAL) best = a;
+    }
+    if (best != null && best >= 0.3) out.push(build('closer', c.entry, best, c.dB, c.hz));
+  }
+  // 2. Stop plus loin (position plus petite pour risquer la même somme), même objectif.
+  if (c.dB < 1 || now.p.target < REAL) {
+    let b2 = null;
+    for (let b = Math.max(1, c.dB + step); b <= 4 + 1e-9; b += step) {
+      const x = c.chance(c.dA, b, c.hz);
+      if (x && !x.outside && x.target >= REAL) { b2 = b; break; }
+    }
+    if (b2 == null && c.dB < 1) b2 = 1.5; // au moins sortir le stop du bruit d'une journée
+    if (b2 != null && b2 > c.dB * 1.1) {
+      const s = build('wider', c.entry, c.dA, b2, c.hz);
+      if (s) out.push({ ...s, size: now.st / s.st });
+    }
+  }
+  // 3. Plus de temps : 30 jours au lieu de 7.
+  if (c.hz < 30) {
+    const s = build('time', c.entry, c.dA, c.dB, 30);
+    if (s && s.p.target >= now.p.target + 5) out.push(s);
+  }
+  // 4. Attendre un meilleur prix (ordre limite plus près du stop), même stop et même objectif. Seulement si le stop
+  // reste au moins à une journée d'agitation du nouveau prix, sinon il retombe dans le bruit.
+  if (c.dB >= 2) {
+    const b2 = Math.max(1, c.dB / 2), pull = c.dB - b2;
+    const s = build('wait', at(c.entry, -dir * pull), c.dA + pull, b2, c.hz);
+    // Chance que le prix revienne à ce niveau dans le délai : un « objectif » dans l'autre sens, sans stop (100 journées).
+    const fill = c.chance(pull, 100, c.hz);
+    if (s && fill && s.res > now.res + 5) out.push({ ...s, fill: fill.target, pull: pctAbs(pull, -dir) });
+  }
+  // La piste la plus solide : réalisable (au moins 30 %), pas perdante en moyenne, et meilleur résultat moyen.
+  const ok = out.filter(s => s.p.target >= 30 && s.res >= 0 && s.id !== 'wait');
+  const top = ok.sort((x, y) => y.res - x.res)[0];
+  if (top) top.best = true;
+  return { now, ideas: out };
 }

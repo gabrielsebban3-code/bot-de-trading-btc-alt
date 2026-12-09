@@ -604,6 +604,16 @@ a.chip:hover { text-decoration: none; }
 .t-bar span { display: block; height: 100%; } .t-bar .w, .t-legend .w::before { background: var(--up); } .t-bar .l, .t-legend .l::before { background: var(--down); } .t-bar .n, .t-legend .n::before { background: var(--muted); }
 .t-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px !important; }
 .t-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+.t-fixes { display: grid; gap: 10px; margin: 4px 14px 12px; max-width: 70ch; }
+.t-fix { position: relative; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 6px; font-size: 14px; }
+.t-fix.best { border-color: var(--up); }
+.t-fix b { font-size: 16px; font-weight: 600; }
+.t-fix p { margin: 0; }
+.t-fix p i { display: block; font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); }
+.t-fix-what { font-weight: 500; }
+.t-fix-res { display: grid; gap: 4px; font-size: 13px; color: var(--fg2); }
+.t-fix-warn { font-size: 13px; color: var(--fg2); }
+.t-fix-tag { justify-self: start; font-size: 11px; font-weight: 600; color: var(--up); background: var(--up-soft); border-radius: 999px; padding: 2px 8px; }
 .t-hero { padding: 6px 14px 4px; display: flex; flex-direction: column; gap: 2px; }
 .t-hero .k { font-size: 12px; color: var(--accent-ink); font-weight: 600; }
 .t-hero b { font-size: 26px; font-weight: 500; letter-spacing: -.02em; overflow-wrap: anywhere; }

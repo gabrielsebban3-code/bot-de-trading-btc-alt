@@ -132,7 +132,7 @@ async function bitstamp(pair, from) {
 }
 
 // Bougie du mois et de la semaine en cours, comparée aux bougies passées (js/bougie-lib.js).
-// Les mêmes bougies servent à la « Fourchette probable » (js/fourchette-lib.js) et à « Objectif avant le stop ? » (js/objectif-lib.js).
+// Les mêmes bougies servent à la « Fourchette probable » (js/fourchette-lib.js) et à « Chances du trade » (js/objectif-lib.js).
 async function bougies(pair, from) {
   const candles = await bitstamp(pair, from);
   return {

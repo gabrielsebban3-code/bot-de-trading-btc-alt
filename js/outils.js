@@ -6,7 +6,7 @@ import { drawPanes } from './chart.js';
 import { averageEntry, compound, convert, dca, dcaProjection, num, percentile, riskReward, streaks } from './outils-lib.js';
 import { afterStats, annualFunding, changeOver, flowSummary, pastRanks, rankOf, rolling } from './outils-data.js';
 import { sourceLate, sourceTime } from './fresh-lib.js';
-import { hitChance } from './objectif-lib.js';
+import { REAL, hitChance, per100 as per100Lib, suggest } from './objectif-lib.js';
 import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js';
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 import { LIQ_COINS } from './liquidations-lib.js';
@@ -166,8 +166,8 @@ const TOOLS = [
     ] },
   { id: 'bougie', cat: 'proba', name: 'Bougie du mois', calc: bougieTool, method: bougieMethod, mode: 'bgKind', fields: () => ['lsAsset'],
     intro: () => `Où en est la bougie ${state.v.bgKind === 'w' ? 'de la semaine' : 'du mois'}, et ce qu'ont fait ensuite ${state.v.bgKind === 'w' ? 'les semaines passées qui en étaient' : 'les mois passés qui en étaient'} au même point : le plus haut sera-t-il dépassé ? Le plus bas cassé ? Jusqu'où le prix va-t-il en général ?` },
-  { id: 'objectif', cat: 'proba', name: 'Objectif avant le stop ?', calc: objectifTool, method: objectifMethod, fields: () => ['lsAsset', 'entry', 'stop', 'target', 'fee', 'hz'],
-    intro: () => "Pour un trade que tu prépares : la chance que le prix touche ton objectif avant ton stop. Mesuré sur tout l'historique du prix, en tenant compte de l'agitation du marché en ce moment." },
+  { id: 'objectif', cat: 'proba', name: 'Chances du trade', calc: objectifTool, method: objectifMethod, fields: () => ['lsAsset', 'entry', 'stop', 'target', 'fee', 'hz'],
+    intro: () => "Pour un trade que tu prépares : la chance que le prix touche ton objectif avant ton stop, et quoi changer si c'est peu réalisable. Mesuré sur tout l'historique du prix, en tenant compte de l'agitation du marché en ce moment." },
   { id: 'fourchette', cat: 'proba', name: 'Fourchette probable', calc: fourchetteTool, method: fourchetteMethod, fields: () => ['lsAsset'],
     intro: () => "Jusqu'où le prix peut aller dans 7 jours et dans 30 jours, d'après la façon dont il bouge en ce moment. L'outil dit de combien le prix peut bouger, jamais dans quel sens." },
 ];
@@ -818,7 +818,7 @@ function bougieMethod() {
   ];
 }
 
-// Objectif avant le stop ? Tableau préparé chaque heure par le script de données (js/objectif-lib.js).
+// Chances du trade (ex « Objectif avant le stop ? »). Tableau préparé chaque heure par le script de données (js/objectif-lib.js).
 function objectifTool() {
   const a = state.v.lsAsset;
   const T = state.outils?.objectif?.[a];
@@ -836,28 +836,36 @@ function objectifTool() {
   // Correction mesurée par le test sur des années jamais vues : si l'outil y a été trop optimiste, on baisse
   // la chance de l'objectif dans la même proportion (le reste est réparti entre stop et « rien » comme ils le sont déjà).
   const k = Math.min(1, T[hz].test.real / T[hz].test.said);
-  const chance = (x, y) => {
-    const c = hitChance(T, hz, x, y);
+  const chanceAt = (x, y, h) => {
+    const kh = Math.min(1, T[h].test.real / T[h].test.said);
+    const c = hitChance(T, h, x, y);
     if (!c) return c;
-    const t = c.target * k, rest = c.stop + c.none;
+    const t = c.target * kh, rest = c.stop + c.none;
     const stop = c.stop + (c.target - t) * (rest > 0 ? c.stop / rest : 1);
     return { ...c, target: t, stop, none: Math.max(0, 100 - t - stop) };
   };
+  const chance = (x, y) => chanceAt(x, y, hz);
   const p = chance(dA, dB);
   const fee = v.fee ?? 0;
-  const per100 = (pt, ps, g) => 100 * (pt / 100 * g - ps / 100 * st - 2 * fee) / st;
+  const per100 = (pt, ps, g) => per100Lib(pt, ps, g, st, fee);
   const res = per100(p.target, p.stop, tg);
   const times = x => `${fmt(Math.round(x), 0)} %`;
   const money100 = x => `<span class="${x >= 0 ? 'up' : 'down'}">${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 0)} $</span>`;
   const word = side === 'long' ? 'Achat' : 'Vente';
   const ten = x => `${fmt(Math.round(x / 10), 0)} sur 10`;
-  // Verdict sur la forme du trade (distances et délai), pas sur le sens du marché.
-  const verdict = dB > 15 ? { cls: 'mid', title: 'Stop presque jamais touché', why: `Ton stop est très loin (${side === 'long' ? '−' : '+'}${fmt(st, 0)} %) : il n'a quasiment jamais été atteint. La vraie question devient : le prix atteint-il ton objectif à temps ? ${ten(p.target)} en ${hz} jours. Les autres fois, le trade reste ouvert, ni gagné ni perdu. Attention : si le prix va vraiment jusqu'au stop, tu perds beaucoup.` }
-    : dB < 1 ? { cls: 'bad', title: 'Stop trop serré', why: `Le prix bouge d'environ ${fmt(sd * 100, 1)} % par jour en ce moment : un stop à ${fmt(st, 1)} % risque d'être touché par le simple bruit du marché. Éloigne-le, et réduis la taille de ta position pour garder le même risque.` }
-    : p.target < 15 ? { cls: 'bad', title: 'Objectif peu réaliste', why: `En ${hz} jours, le prix ne va presque jamais aussi loin avant de toucher ton stop. Rapproche l'objectif ou laisse plus de temps au trade.` }
-      : res <= -10 ? { cls: 'bad', title: 'Trade défavorable', why: 'Avec ces distances, un trade comme celui-ci a perdu de l\'argent en moyenne. Change ton objectif ou ton stop.' }
+  const sur100 = x => `${fmt(Math.round(x), 0)} fois sur 100`;
+  const sgT = side === 'long' ? '+' : '−', sgS = side === 'long' ? '−' : '+';
+  const day1 = `${fmt(sd * 100, 1)} %`;
+  // Verdict sur la forme du trade (distances et délai), pas sur le sens du marché. Chaque verdict dit pourquoi, chiffres à l'appui.
+  const verdict = dB > 15 ? { cls: 'mid', title: 'Stop presque jamais touché', why: `Ton stop est très loin (${sgS}${fmt(st, 0)} %) : il n'a quasiment jamais été atteint. La vraie question devient : le prix atteint-il ton objectif à temps ? ${ten(p.target)} en ${hz} jours. Les autres fois, le trade reste ouvert, ni gagné ni perdu. Attention : si le prix va vraiment jusqu'au stop, tu perds beaucoup.` }
+    : dB < 1 ? { cls: 'bad', title: 'Stop trop serré', why: `Le prix bouge d'environ ${day1} par jour en ce moment : un stop à ${fmt(st, 1)} % est dans le bruit d'une seule journée. Sur l'historique, il a été touché en premier ${sur100(p.stop)}.` }
+    : p.target < 15 ? { cls: 'bad', title: 'Objectif peu réaliste', why: `Ton objectif demande ${sgT}${fmt(tg, 1)} % en ${hz} jours, soit ${fmt(dA, 1)} fois le mouvement d'une journée normale (${day1}). Sur l'historique, le prix ne l'a touché avant ton stop que ${sur100(p.target)}.` }
+      : res <= -10 ? { cls: 'bad', title: 'Trade défavorable', why: `L'objectif est touché ${sur100(p.target)} et le stop ${sur100(p.stop)}. Ce que tu gagnes quand ça marche (${sgT}${fmt(tg, 1)} %) ne compense pas ce que tu perds sinon (${sgS}${fmt(st, 1)} %) : en moyenne, ${money100(res)} pour 100 $ risqués.` }
         : res >= 10 ? { cls: 'good', title: 'Trade bien construit', why: `Avec ces distances, un trade comme celui-ci a été plutôt gagnant sur l'historique. Ça ne dit pas si le prix va monter ou baisser : il te faut quand même une bonne raison d'entrer.` }
           : { cls: 'mid', title: 'Trade équilibré', why: "Ni bon ni mauvais en soi : sur l'historique, un trade comme celui-ci est à peu près à zéro. Ce qui fera la différence, c'est ton point d'entrée (un setup)." };
+  // Pistes pour le rendre plus réalisable, quand il ne l'est pas (verdict rouge, objectif touché moins d'une fois sur 3, ou stop très loin).
+  const fixes = verdict.cls === 'bad' || p.target < REAL || dB > 15
+    ? suggest({ chance: (x, y, h) => chanceAt(x, y, h), side, entry: v.entry, dA, dB, sd, hz, fee }) : null;
   // Même stop, objectifs à 1, 2, 3, 5 et 8 fois la distance du stop : la chance baisse quand l'objectif s'éloigne.
   const ladder = [1, 2, 3, 5, 8].map(k => {
     const move = (side === 'long' ? 1 : -1) * st * k / 100;
@@ -875,6 +883,7 @@ function objectifTool() {
       ['Pour 100 $ risqués', `${money100(res)} en moyenne par trade, frais compris`],
     ]),
     p.outside ? note("Ton objectif ou ton stop est très loin (ou très près) par rapport à l'agitation actuelle : le chiffre est moins précis.", 'warn-inline') : '',
+    fixes ? fixBlock(fixes, { side, sym, hz, sd, money100, sur100 }) : '',
     `<h3 class="t-h3">Ce que ça implique</h3>
     <div class="t-imp"><span class="k">Plus l'objectif est loin, moins il est touché</span>
       <p><b>Ce que ça veut dire</b>Un gros ratio gain / risque ne rend pas un trade meilleur à lui seul : la chance de toucher l'objectif baisse à peu près autant que le gain monte.</p>
@@ -892,6 +901,43 @@ function objectifTool() {
     ]),
     note(`Pour chaque jour passé, on a placé un objectif et un stop aux mêmes distances (comptées en journées d'agitation de ce jour-là), puis regardé lequel le prix a touché en premier, avec les plus hauts et plus bas de chaque jour. Si les deux sont touchés le même jour, on compte le stop. Le test : on construit l'outil avec les prix d'avant ${day(T[hz].test.mid)} seulement, puis on compare, pour des trades courants (stop de 0,5 à 4 journées d'agitation, objectif de 1 à 6 fois le stop), la chance annoncée et ce qui s'est vraiment passé ensuite. ${k < 0.99 ? `L'outil y a été un peu trop optimiste : les chiffres affichés plus haut sont déjà baissés d'autant. ` : ''}Achats et ventes sont comptés ensemble : sinon la forte hausse passée du prix rendrait les achats trop optimistes. On a aussi regardé si acheter seulement quand le prix est au-dessus de sa moyenne des 200 derniers jours aidait : oui avant 2020, plus du tout après, donc on ne s'en sert pas. ${updated(`bougie_${state.v.lsAsset}`)}`),
   ].join('');
+}
+// Bloc « Comment le rendre réalisable » : chaque piste dit quoi changer, pourquoi (avec les chiffres) et ce que ça donne.
+function fixBlock({ now, ideas }, { side, hz, sd, money100, sur100 }) {
+  const sgT = side === 'long' ? '+' : '−', sgS = side === 'long' ? '−' : '+';
+  const tgt = s => `${px(s.target)} $ (${sgT}${fmt(s.tg, 1)} %)`;
+  const stp = s => `${px(s.stop)} $ (${sgS}${fmt(s.st, 1)} %)`;
+  const bar = s => `<div class="t-bar" role="img" aria-label="Sur 10 trades : ${fmt(Math.round(s.p.target / 10), 0)} à l'objectif, ${fmt(Math.round(s.p.stop / 10), 0)} au stop">
+      <span class="w" style="width:${s.p.target}%"></span><span class="l" style="width:${s.p.stop}%"></span><span class="n" style="width:${s.p.none}%"></span></div>`;
+  const after = s => `<p class="t-fix-res">${bar(s)}<span>Objectif ${sur100(s.p.target)} (au lieu de ${fmt(Math.round(now.p.target), 0)}) · pour 100 $ risqués : ${money100(s.res)} en moyenne (au lieu de ${money100(now.res)})</span></p>`;
+  const card = (s, title, what, why, warn = '') => `<div class="t-fix${s.best ? ' best' : ''}">${s.best ? '<span class="t-fix-tag">Piste la plus solide</span>' : ''}
+      <b>${title}</b><p class="t-fix-what">${what}</p><p><i>Pourquoi</i>${why}</p>${after(s)}${warn ? `<p class="t-fix-warn">${warn}</p>` : ''}</div>`;
+  const cards = ideas.map(s => {
+    if (s.id === 'closer') return card(s, 'Viser plus près',
+      `Objectif à ${tgt(s)} au lieu de ${tgt(now)}. Même stop.`,
+      `Ton objectif demande un mouvement de ${fmt(now.tg, 1)} %, soit ${fmt(now.a, 1)} fois ce que le prix bouge en une journée normale (${fmt(sd * 100, 1)} %). En ${hz} jours, il a été touché avant ton stop ${sur100(now.p.target)}. Un objectif à ${fmt(s.tg, 1)} % l'a été ${sur100(s.p.target)}. En échange, chaque trade gagnant rapporte moins.`);
+    if (s.id === 'wider') {
+      const ex = Math.round(1000 * s.size / 10) * 10;
+      return card(s, 'Stop plus loin, position plus petite',
+        `Stop à ${stp(s)} au lieu de ${stp(now)}. Même objectif.`,
+        `${now.b < 1 ? `Ton stop est à ${fmt(now.st, 1)} % alors que le prix bouge d'environ ${fmt(sd * 100, 1)} % par jour : une seule journée agitée suffit à le toucher.` : `Ton stop est touché en premier ${sur100(now.p.stop)} : il est trop près pour laisser le prix respirer.`} Avec un stop à ${fmt(s.st, 1)} %, il est touché ${sur100(s.p.stop)}.`,
+        `Pour perdre la même somme si le stop est touché, réduis ta position : ${fmt(1000, 0)} $ deviennent ${fmt(ex, 0)} $ (${fmt(Math.round((1 - s.size) * 100), 0)} % plus petite).`);
+    }
+    if (s.id === 'time') return card(s, 'Laisser 30 jours au trade',
+      'Mêmes prix, mais tu gardes le trade jusqu\'à 30 jours au lieu de 7.',
+      `En ${hz} jours, le prix n'a souvent pas le temps d'aller aussi loin : ${sur100(now.p.none)}, il ne touche ni l'objectif ni le stop. En 30 jours, l'objectif est touché ${sur100(s.p.target)}.`,
+      'Ton argent reste bloqué plus longtemps, et le stop a lui aussi plus de temps pour être touché.');
+    if (s.id === 'wait') return card(s, 'Attendre un meilleur prix',
+      `Ordre d'${side === 'long' ? 'achat' : 'vente'} à ${px(s.entry)} $ (${fmt(s.pull, 1)} % ${side === 'long' ? 'plus bas' : 'plus haut'}). Même stop, même objectif.`,
+      `Ton stop est loin (${fmt(now.st, 1)} %) pour ce que tu peux gagner (${fmt(now.tg, 1)} %). En entrant à ce prix, tu risques ${fmt(s.st, 1)} % pour viser ${fmt(s.tg, 1)} %. Mais le prix n'y revient que ${sur100(s.fill)} dans les ${hz} jours : le reste du temps, ton ordre n'est pas exécuté et tu rates le trade.`,
+      "Quand le prix revient vers ton stop, ce n'est pas un jour pris au hasard : ce chiffre est moins sûr que les autres.");
+    return '';
+  });
+  const none = !ideas.some(s => s.res > 0 && s.id !== 'wait');
+  if (none) cards.push(`<div class="t-fix"><b>Passer ton tour</b><p>${ideas.length ? 'Aucune de ces pistes ne rend ce trade à la fois réalisable et rentable sur l\'historique.' : 'On ne trouve pas de réglage proche qui rende ce trade réalisable.'} Le plus sage : attendre un vrai signal d'entrée, par exemple dans l'onglet Setups.</p></div>`);
+  return `<h3 class="t-h3">Comment le rendre plus réalisable</h3>
+    ${note("Chaque piste est calculée avec le même historique que le chiffre du haut. Rapprocher l'objectif ou éloigner le stop augmente la chance de gagner, mais chaque gain rapporte moins : aucune piste ne rend un trade gagnant à coup sûr.")}
+    <div class="t-fixes">${cards.join('')}</div>`;
 }
 function objectifMethod() {
   return [
