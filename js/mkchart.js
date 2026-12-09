@@ -3,7 +3,6 @@
 // les 15 secondes. Volume et moyennes 50 / 200 sur le prix ; funding, open interest, Fear & Greed et stablecoins
 // en panneaux dessous, sur le même axe du temps. Pincer ou molette pour zoomer, glisser pour se déplacer.
 import { esc, fmt, money, price } from './format.js';
-import { DAY } from './mkchart-lib.js';
 import { TFS, ageText, applyTick, bucket, lastPer, weeklyFlows, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
@@ -257,28 +256,22 @@ async function draw() {
     if (!pts?.length) { panes.push({ k, pts: [], empty: true }); return; }
     const idx = panes.filter(p => !p.empty).length + 1;
     const spec = PANE_SPEC[k];
-    const intraday = tf.time;
-    // Stablecoins : une barre par semaine (verte = argent entré, rouge = sorti), à toutes les échelles.
-    const asBars = (k === 'funding' && !intraday) || k === 'stables';
-    const s = chart.addSeries(asBars ? L.HistogramSeries : L.LineSeries, {
-      color: col.fg2, lineWidth: 2, lineType: k === 'funding' || k === 'fng' ? 1 : 0, lastValueVisible: true, priceLineVisible: false,
-      crosshairMarkerVisible: !asBars, priceFormat: { type: 'custom', formatter: spec.fmt, minMove: spec.minMove },
-      ...(k === 'fng' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}),
-    }, idx);
+    // Funding et stablecoins : des blocs pleins, verts au-dessus de zéro et rouges en dessous ; chaque valeur
+    // tient jusqu'à la suivante (8 h pour le funding, une semaine pour les stablecoins).
+    const blocks = k === 'funding' || k === 'stables';
+    const common = { lastValueVisible: true, priceLineVisible: false, priceFormat: { type: 'custom', formatter: spec.fmt, minMove: spec.minMove } };
+    const s = blocks
+      ? chart.addSeries(L.BaselineSeries, { ...common, baseValue: { type: 'price', price: 0 }, lineType: 1, lineWidth: 1, crosshairMarkerVisible: false,
+        topLineColor: col.up, topFillColor1: alpha(col.up, 0.55), topFillColor2: alpha(col.up, 0.55),
+        bottomLineColor: col.down, bottomFillColor1: alpha(col.down, 0.55), bottomFillColor2: alpha(col.down, 0.55) }, idx)
+      : chart.addSeries(L.LineSeries, { ...common, color: col.fg2, lineWidth: 2, lineType: k === 'fng' ? 1 : 0,
+        ...(k === 'fng' ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) } : {}) }, idx);
     const first = bars[0].t;
     const shown = pts.filter(p => p[0] >= first - tf.ms);
-    if (k === 'stables' && tf.key !== 'w1') {
-      // Une semaine = un bloc de la largeur de ses bougies ; une semaine sur deux plus claire pour bien les séparer.
-      const data = [];
-      for (const b of bars) {
-        let j = -1;
-        for (let q = shown.length - 1; q >= 0; q--) if (shown[q][0] <= b.t) { j = q; break; }
-        if (j < 0 || b.t - shown[j][0] >= 7 * DAY) { data.push({ time: T(b) }); continue; }
-        const v = shown[j][1];
-        data.push({ time: T(b), value: v, color: alpha(v >= 0 ? col.up : col.down, j % 2 ? 0.75 : 0.45) });
-      }
-      s.setData(data);
-    } else s.setData(shown.map(([t, v]) => (asBars ? { time: sec(t), value: v, color: alpha(v >= 0 ? col.up : col.down, 0.7) } : { time: sec(t), value: v })));
+    const data = shown.map(([t, v]) => ({ time: sec(t), value: v }));
+    // Le dernier bloc s'étire jusqu'à la dernière bougie (semaine ou période de funding en cours).
+    if (blocks && data.length && T(bars.at(-1)) > data.at(-1).time) data.push({ time: T(bars.at(-1)), value: data.at(-1).value });
+    s.setData(data);
     s.priceScale().applyOptions({ scaleMargins: { top: 0.18, bottom: 0.06 } });
     if (k === 'fng') for (const [v, c] of [[25, col.down], [75, col.up]]) s.createPriceLine({ price: v, color: alpha(c, 0.6), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
     if (k === 'funding' || k === 'stables') s.createPriceLine({ price: 0, color: col.line, lineWidth: 1, lineStyle: 0, axisLabelVisible: false });
