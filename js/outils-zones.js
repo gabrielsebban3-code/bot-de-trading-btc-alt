@@ -128,17 +128,17 @@ export const ZONES = {
   // Fourchette probable (js/fourchette-lib.js) : l'agitation du jour comparée aux 365 jours d'avant seulement.
   fourchette: [
     { id: 'calme', name: 'Marché calme', range: "parmi les 20 % des jours les plus calmes de l'année passée",
-      means: "Le prix bouge beaucoup moins que d'habitude depuis quelques semaines.",
-      price: "Sur une semaine, le calme dure souvent. Sur un mois, non : le prix finit souvent par bouger autant que d'habitude, et il sort alors de la fourchette. Le sens de ce mouvement, lui, reste imprévisible.",
-      use: "Ne te fie pas à la fourchette à 30 jours : elle est trop étroite. Place tes stops en pensant à un mouvement normal, pas au calme actuel." },
-    { id: 'normal', name: 'Agitation habituelle', range: 'entre les deux',
-      means: 'Le prix bouge à peu près comme d\'habitude.',
+      means: "Le prix bouge moins que d'habitude. Attention : ce calme dure rarement plus de quelques semaines, et la fourchette à 30 jours est alors souvent trop étroite.",
+      price: "Le calme finit souvent par s'arrêter : le prix se remet à bouger normalement, dans un sens ou dans l'autre.",
+      use: "Ne place pas ton stop trop près en pensant que le calme va durer." },
+    { id: 'normal', name: 'Marché normal', range: 'entre les deux',
+      means: "Le prix bouge comme d'habitude.",
       price: 'La fourchette est fiable : le prix y a fini environ 7 fois sur 10.',
-      use: 'Sers-toi de la fourchette pour juger si un objectif est réaliste ou si un stop est trop serré.' },
+      use: "Sers-toi de la fourchette pour voir si ton objectif est réaliste et si ton stop n'est pas trop près." },
     { id: 'agite', name: 'Marché agité', range: "parmi les 20 % des jours les plus agités de l'année passée",
-      means: "Le prix bouge beaucoup plus que d'habitude : grosses bougies, forts écarts d'un jour à l'autre.",
-      price: "La fourchette est large. Sur notre historique, le prix y est resté plus souvent que d'habitude, car l'agitation finit en général par se calmer, mais pas à chaque période. Des chutes ou des envolées brutales restent plus probables que d'habitude.",
-      use: 'Réduis la taille de tes positions : un même stop en % est touché plus facilement quand le marché est agité.' },
+      means: "Le prix bouge beaucoup plus que d'habitude : grosses bougies et gros écarts d'un jour à l'autre. C'est pour ça que la fourchette est large.",
+      price: "La fourchette est large. Les chutes et les envolées brutales sont plus fréquentes que d'habitude.",
+      use: 'Prends des positions plus petites, car quand ça bouge autant, un stop est touché plus facilement.' },
   ],
 };
 

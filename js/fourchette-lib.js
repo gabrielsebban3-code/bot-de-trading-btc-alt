@@ -118,3 +118,14 @@ export function rangeStats(candles, { historyDays = 1500 } = {}) {
 }
 
 export const dayToMs = d => d * DAY;
+
+// Fourchette recalée sur un prix plus récent (prix en direct d'OKX dans la page) : mêmes écarts en %, nouvelles bornes.
+// L'agitation bouge très peu en une heure ; le prix, lui, peut avoir bougé depuis le dernier passage du script.
+export function shiftRanges(ranges, filePrice, price) {
+  if (!ranges || !(price > 0) || !(filePrice > 0)) return ranges;
+  const k = price / filePrice;
+  return Object.fromEntries(Object.entries(ranges).map(([h, r]) => [h, { ...r, lo: r.lo * k, hi: r.hi * k }]));
+}
+
+// Écart du prix en direct par rapport au prix du fichier, en %.
+export const priceGap = (filePrice, livePrice) => (filePrice > 0 && livePrice > 0 ? (livePrice / filePrice - 1) * 100 : null);

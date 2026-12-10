@@ -86,7 +86,7 @@
     <!-- Marché -->
     <section class="page" id="page-marche">
       <div class="intro" data-intro="marche"><span class="i">i</span>
-        <p>Le marché en entier, pour sentir sa <b>direction</b> avant de regarder les setups. <span>Le bloc Direction lit 6 indicateurs : la tendance de BTC (moyennes 50 et 200 jours), le sentiment (Fear &amp; Greed), l'argent frais (stablecoins) et le levier des traders (funding et open interest sur OKX). Dans le graphique, coche les courbes à afficher : chacune a son propre panneau, et le survol montre toutes les valeurs d'un même jour.</span></p>
+        <p>Le marché en entier, pour sentir sa <b>direction</b> avant de regarder les setups. <span>Le bloc Direction lit 6 indicateurs : la tendance de BTC (moyennes 50 et 200 jours), le sentiment (Fear &amp; Greed), l'argent frais (stablecoins) et le levier des traders (funding et open interest sur OKX). Le graphique montre les prix en bougies, en direct depuis OKX : choisis la durée d'une bougie (1 h, 4 h, jour, semaine) et ajoute ce que tu veux (volume, moyennes, funding…). Touche une bougie pour lire ses chiffres.</span></p>
         <button type="button">Compris</button></div>
       <h1>Le marché en un coup d'œil</h1>
       <div class="kpis" id="marche-tiles"></div>
@@ -95,14 +95,7 @@
         <div class="box mk-block" id="marche-agenda" hidden></div>
         <div class="box mk-block" id="marche-saison" hidden></div>
       </div>
-      <div class="box mk">
-        <div class="mk-tools">
-          <div class="tools" id="mk-assets" role="group" aria-label="Actif"></div>
-          <div class="tools" id="mk-periods" role="group" aria-label="Période"></div>
-        </div>
-        <div class="tools mk-toggles" id="mk-toggles" role="group" aria-label="Courbes affichées"></div>
-        <div class="mk-chart" id="mk-chart"></div>
-      </div>
+      <div class="box mk mc" id="mk-box"></div>
       <div class="box mk-block" id="marche-secteurs" hidden></div>
       <h2 class="section">Les plus grosses cryptos <span class="muted">hors stablecoins · clique sur un titre de colonne pour trier, sur une crypto pour ouvrir sa fiche</span></h2>
       <p class="t-late" id="marche-top-late" hidden></p>
