@@ -50,3 +50,13 @@ test('fourchette : zones et historique trop court', () => {
   assert.equal(zoneOfRank(null), null);
   assert.equal(rangeStats(walk(500)), null);
 });
+
+test('fourchette : recalée sur le prix en direct', async () => {
+  const { shiftRanges, priceGap } = await import('../js/fourchette-lib.js');
+  const r = shiftRanges({ 7: { down: 10, up: 11, lo: 90, hi: 111 } }, 100, 200);
+  assert.equal(r[7].down, 10);
+  assert.ok(Math.abs(r[7].lo - 180) < 1e-9 && Math.abs(r[7].hi - 222) < 1e-9);
+  assert.equal(shiftRanges(r, 100, null), r);
+  assert.ok(Math.abs(priceGap(100, 101) - 1) < 1e-9);
+  assert.equal(priceGap(100, 0), null);
+});

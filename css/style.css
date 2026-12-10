@@ -1054,6 +1054,23 @@ body.jb-locked { overflow: hidden; }
 .t-zones b { color: var(--fg); font-weight: 600; font-size: 13px; }
 .t-zones .r { color: var(--muted); font-size: 11px; }
 .t-after td small { display: block; font: 11px var(--sans); color: var(--muted); }
+/* Fourchette probable : les deux fourchettes sur la même échelle, prix de départ en trait. */
+.f-bars { padding: 6px 14px 10px; display: grid; gap: 18px; }
+.f-row { display: grid; gap: 6px; }
+.f-say { margin: 0; font-size: 16px; line-height: 1.35; }
+.f-say b { font-weight: 600; white-space: nowrap; }
+.f-odd { margin: 0; font-size: 13px; color: var(--fg2); }
+.f-track { position: relative; height: 14px; margin-top: 4px; background: var(--bg); border-radius: 7px; }
+.f-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 35%, transparent); border: 1px solid var(--accent); border-radius: 7px; }
+.f-now { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; background: var(--fg); border-radius: 2px; }
+.f-lab { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; font-size: 12px; color: var(--fg2); }
+.f-lab span:last-child { text-align: right; }
+.f-mid { color: var(--fg); font-weight: 600; }
+.f-leg { margin: 0; font-size: 12px; color: var(--muted); }
+.f-more { margin: 10px 14px 14px; font-size: 13px; color: var(--fg2); max-width: 70ch; }
+.f-more summary { cursor: pointer; font-weight: 600; color: var(--fg); padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
+.f-more p { margin: 8px 0; }
+.f-more .wrap { margin: 8px 0; }
 .t-after th small { font: 400 11px var(--sans); color: var(--muted); }
 .t-after tr.on td { background: var(--bg); }
 .t-after tr.on td.l { box-shadow: inset 3px 0 0 var(--accent); }
