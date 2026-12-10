@@ -4,6 +4,7 @@ import { esc, fmt } from './format.js';
 import { drawCandles } from './candles.js';
 import { star } from './watchlist.js';
 import { loadPaire } from './paire.js';
+import { testTrade } from './outils.js';
 import { deSym } from './crypto-lib.js';
 import { delayed, hoursText, premiumBox, tooOld, visibleIn } from './premium.js';
 import { OUTCOME, cap, dirTag, moodOf, pctTxt, riskOf, liveOf, newsLink, okxUrl, outcomeTag, plainPct, projectLink, px, setupsData, statusTag } from './setups.js';
@@ -144,7 +145,8 @@ function planBox(s) {
     ${row(up ? 'Combien acheter' : 'Combien vendre', `${fmt(size * 100, 0)} % du capital <small class="muted">avec 1 000 $ : ${fmt(size * 1000, 0)} $</small>`)}
     ${row('Objectif', `${px(tp)} <small class="muted">${plainPct((tp - s.entry) / s.entry)} : on encaisse la moitié, ${capOf(P / 2)} de gain déjà assuré</small>`, 'up')}
     ${row('Le reste', `gardé tant que le marché ${up ? 'monte' : 'baisse'}`, 'txt')}
-  </dl><p class="txt muted">Le stop est placé à une distance qui suit l'agitation habituelle du prix (0,75 fois sa variation moyenne sur une journée). L'objectif est à ${fmt(P, 0)} fois cette distance.</p></div>`;
+  </dl><p class="txt muted">Le stop est placé à une distance qui suit l'agitation habituelle du prix (0,75 fois sa variation moyenne sur une journée). L'objectif est à ${fmt(P, 0)} fois cette distance.</p>
+  ${s.atr ? '<div class="links"><button type="button" class="chip" data-test-trade>Tester ce trade dans « Chances du trade » →</button></div>' : ''}</div>`;
 }
 
 // 3. Ce qui s'est passé, étape par étape.
@@ -245,6 +247,7 @@ let resizeT;
 window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if ($('page-setup')?.classList.contains('on')) chart(); }, 150); });
 // Lignes des tableaux de trades (Historique, fiche paire) : un clic ouvre la fiche du trade.
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-test-trade]') && current?.s) { testTrade(current.s, [...(setupsData()?.history || []), ...(setupsData()?.live || [])]); return; }
   const tr = e.target.closest('tr[data-trade]');
   if (tr && !e.target.closest('a, button')) location.hash = `setup/${encodeURIComponent(tr.dataset.trade)}`;
 });

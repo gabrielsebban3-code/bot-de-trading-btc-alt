@@ -1,4 +1,4 @@
-// Outils, « Objectif avant le stop ? » : la chance que le prix touche l'objectif avant le stop.
+// Outils, « Chances du trade » (ex « Objectif avant le stop ? ») : la chance que le prix touche l'objectif avant le stop.
 // Mesuré sur l'historique, pas sur une formule : pour chaque jour passé, on place un objectif et un stop à des
 // distances exprimées en « jours d'agitation » (1 = le mouvement typique d'une journée à ce moment-là, voir
 // js/fourchette-lib.js), puis on regarde avec les plus hauts et plus bas quotidiens lequel est touché en premier.
@@ -8,7 +8,7 @@
 import { volMix } from './fourchette-lib.js';
 
 export const GRID = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 50, 100];
-export const HZ = [7, 30];
+export const HZ = [3, 7, 14, 30];
 const r1 = v => Math.round(v * 10) / 10;
 
 // candles : [[jour, ouverture, haut, bas, clôture], ...]. Renvoie { since, 7: { rows, n, test }, 30: {...} }.
@@ -87,4 +87,111 @@ export function hitChance(table, hz, a, b) {
   const lerp = k => (1 - fa) * ((1 - fb) * at(a0, b0, k) + fb * at(a0, b1, k)) + fa * ((1 - fb) * at(a1, b0, k) + fb * at(a1, b1, k));
   const t = lerp(0), s = lerp(1);
   return { target: t, stop: s, none: Math.max(0, 100 - t - s), outside: a > GRID[G - 1] || b > GRID[G - 1] || a < GRID[0] || b < GRID[0] };
+}
+
+// Résultat moyen pour 100 $ risqués : gain si l'objectif est touché, perte si c'est le stop, zéro sinon, moins les frais
+// (pt, ps : chances en % ; tg, st : distances de l'objectif et du stop en % du prix d'entrée ; fee : % par passage).
+export function per100(pt, ps, tg, st, fee = 0) {
+  return 100 * (pt / 100 * tg - ps / 100 * st - 2 * fee) / st;
+}
+
+export const REAL = 35; // chance de l'objectif à partir de laquelle on parle d'un trade « réalisable » (un peu plus d'1 sur 3)
+
+// Pistes pour rendre un trade plus réalisable, toutes chiffrées avec le même tableau.
+// c : { chance(a, b, hz) → { target, stop, none, outside }, side, entry, dA, dB, sd, hz, fee }
+// a, b : distances de l'objectif et du stop en journées d'agitation ; sd : mouvement typique d'une journée (fraction).
+// Renvoie { now, ideas, bestRes } : now = le trade tel quel, ideas = pistes { id, entry, stop, target, a, b, hz, tg, st, p, res, ... },
+// bestRes = meilleur résultat moyen trouvé tous réglages confondus (stop de 1 à 4 journées).
+export function suggest(c) {
+  const dir = c.side === 'long' ? 1 : -1;
+  const at = (from, d) => from * Math.exp(d * c.sd);
+  const pctAbs = (d, s) => Math.abs(Math.exp(s * d * c.sd) - 1) * 100;
+  const build = (id, entry, a, b, hz, extra = {}) => {
+    const p = c.chance(a, b, hz);
+    if (!p) return null;
+    const tg = pctAbs(a, dir), st = pctAbs(b, -dir);
+    return { id, entry, target: at(entry, dir * a), stop: at(entry, -dir * b), a, b, hz, tg, st, p, res: per100(p.target, p.stop, tg, st, c.fee), ...extra };
+  };
+  const now = build('now', c.entry, c.dA, c.dB, c.hz);
+  const out = [];
+  const step = 0.05;
+  // 1. Objectif plus proche, même stop : l'objectif le plus loin qui reste touché au moins REAL % des fois.
+  if (now.p.target < REAL) {
+    let best = null;
+    for (let a = step; a < c.dA - 1e-9; a += step) {
+      const x = c.chance(a, c.dB, c.hz);
+      if (x && !x.outside && x.target >= REAL) best = a;
+    }
+    if (best != null && best >= 0.3) out.push(build('closer', c.entry, best, c.dB, c.hz));
+  }
+  // 2. Stop plus loin (position plus petite pour risquer la même somme), même objectif.
+  if (c.dB < 1 || now.p.target < REAL) {
+    let b2 = null;
+    for (let b = Math.max(1, c.dB + step); b <= 4 + 1e-9; b += step) {
+      const x = c.chance(c.dA, b, c.hz);
+      if (x && !x.outside && x.target >= REAL) { b2 = b; break; }
+    }
+    if (b2 == null && c.dB < 1) b2 = 1.5; // au moins sortir le stop du bruit d'une journée
+    if (b2 != null && b2 > c.dB * 1.1) {
+      const s = build('wider', c.entry, c.dA, b2, c.hz);
+      if (s) out.push({ ...s, size: now.st / s.st });
+    }
+  }
+  // 3. Plus de temps : la durée suivante (3 → 7 → 14 → 30 jours).
+  const longer = HZ.find(h => h > c.hz);
+  if (longer) {
+    const s = build('time', c.entry, c.dA, c.dB, longer);
+    if (s && s.p.target >= now.p.target + 5) out.push(s);
+  }
+  // 4. Attendre un meilleur prix (ordre limite plus près du stop), même stop et même objectif. Seulement si le stop
+  // reste au moins à une journée d'agitation du nouveau prix, sinon il retombe dans le bruit.
+  if (c.dB >= 2) {
+    const b2 = Math.max(1, c.dB / 2), pull = c.dB - b2;
+    const s = build('wait', at(c.entry, -dir * pull), c.dA + pull, b2, c.hz);
+    // Chance que le prix revienne à ce niveau dans le délai : un « objectif » dans l'autre sens, sans stop (100 journées).
+    const fill = c.chance(pull, 100, c.hz);
+    if (s && fill && s.res > now.res + 5) out.push({ ...s, fill: fill.target, pull: pctAbs(pull, -dir) });
+  }
+  // 5. Le meilleur réglage de stop et d'objectif pour ce marché et ce délai (stop entre 1 et 4 journées d'agitation, hors bruit).
+  let shape = null;
+  for (let b = 1; b <= 4 + 1e-9; b += 0.25) {
+    for (let a = 0.5; a <= 10 + 1e-9; a += 0.25) {
+      const x = c.chance(a, b, c.hz);
+      if (!x || x.outside || x.target < 25) continue;
+      const res = per100(x.target, x.stop, pctAbs(a, dir), pctAbs(b, -dir), c.fee);
+      if (!shape || res > shape.res) shape = { a, b, res };
+    }
+  }
+  if (shape && shape.res > now.res + 5 && (Math.abs(shape.a - c.dA) > 0.3 || Math.abs(shape.b - c.dB) > 0.3)) {
+    const s = build('shape', c.entry, shape.a, shape.b, c.hz);
+    if (s) out.push({ ...s, size: now.st / s.st });
+  }
+  return { now, ideas: out, bestRes: shape?.res ?? null };
+}
+
+// Trades des Setups. Leur agitation vient de l'ATR quotidien noté au signal (moyenne des plus hauts − plus bas) :
+// mouvement typique d'une journée ≈ ATR / 1,3. Testé le 2026-12-09 avec 1,0, 1,3 et 1,6 : le résultat change peu.
+export const ATR_K = 1.3;
+export const setupTarget = t => t.tp?.[0] ?? t.tp1;
+export function setupDist(t) {
+  const tp = setupTarget(t);
+  if (!(t?.entry > 0 && t.sl > 0 && tp > 0 && t.atr > 0)) return null;
+  const sd = t.atr / ATR_K / t.entry;
+  return { sd, a: Math.abs(Math.log(tp / t.entry)) / sd, b: Math.abs(Math.log(t.sl / t.entry)) / sd };
+}
+
+// Les setups terminés font-ils mieux que le hasard ? chanceFor(t, a, b) : chance annoncée par l'outil (en %) pour ce trade.
+// Renvoie { n, said, real } : chance moyenne annoncée et part réelle des trades qui ont touché leur objectif, en %.
+export function setupEdge(trades, chanceFor) {
+  let said = 0, real = 0, n = 0;
+  const seen = new Set();
+  for (const t of trades || []) {
+    if (!t || seen.has(t.id) || !t.outcome || t.outcome === 'open') continue;
+    seen.add(t.id);
+    const d = setupDist(t);
+    const p = d && chanceFor(t, d.a, d.b);
+    if (p == null) continue;
+    said += p; real += t.tpHit ? 100 : 0; n++;
+  }
+  return n ? { n, said: said / n, real: real / n } : null;
 }
