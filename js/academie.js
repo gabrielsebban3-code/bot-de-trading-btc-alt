@@ -1,8 +1,9 @@
 // Onglet Académie : formation gratuite pour apprendre à trader et investir, de zéro à son propre plan.
 // Ancres : #academie (plan du cours), #academie/l-1-3 (leçon 1.3), #academie/q1 (quiz du module 1),
 // #academie/x3 (exercice du module 3), #academie/exam (examen final).
-// Le contenu (≈ 370 Ko) n'est chargé qu'à la première ouverture de l'onglet. La progression reste sur l'appareil.
+// Le contenu (≈ 520 Ko) n'est chargé qu'à la première ouverture de l'onglet. La progression reste sur l'appareil.
 import { esc } from './format.js';
+import { mountWidgets } from './academie-widgets.js';
 
 const KEY = 'dinexo-academie';
 const EXAM_N = 30;
@@ -59,7 +60,7 @@ function renderPlan(root) {
   root.innerHTML = `
   <h1>Académie Dinexo</h1>
   <div class="ac-intro">
-    <p>Apprendre à trader et à investir, de zéro à ta propre méthode. ${MODS.length} modules en français simple : comment marche le marché, lire un graphique, protéger son argent, la price action avancée, puis investir sur le long terme.</p>
+    <p>Apprendre à trader et à investir, de zéro à ta propre méthode. ${MODS.length} modules en français simple : comment marche le marché, lire un graphique, protéger son argent, la price action avancée, investir sur le long terme, puis un niveau avancé : macro-économie, probabilités et méthodes testées.</p>
     <div class="ac-stats"><span><b>${total}</b> leçons</span><span><b>${nQuiz}</b> quiz</span><span><b>${Object.keys(EX).length}</b> exercices</span><span><b>1</b> examen final</span><span><b>${pct} %</b> terminé</span></div>
     <div class="ac-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
   </div>
@@ -105,6 +106,7 @@ function renderLesson(root, key) {
   });
   $('ac-next').addEventListener('click', () => { if (!done[id]) { done[id] = true; save(); } });
   if (root.querySelector('#c-cap')) setupCalc();
+  mountWidgets(root);
 }
 
 // Calculette de la leçon 5.3 : taille de position = montant risqué ÷ distance du stop.
