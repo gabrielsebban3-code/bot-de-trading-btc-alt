@@ -28,3 +28,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: shards }
       - run: node scripts/lab/baleines-lab.mjs analyse
+  direct:
+    if: github.ref != 'refs/heads/claude/clever-clarke-GPRNq'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/build-baleines.mjs --out _site/data
+      - run: cp -r index.html css js fonts icon.svg _site/ && sed -i "s#%SITE%#http://localhost:8080#g" _site/index.html
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: (cd _site && python3 -m http.server 8080 >/dev/null 2>&1 &) && sleep 2 && node scripts/lab/baleines-direct.cjs
