@@ -17,13 +17,14 @@ import { renderScanner } from './scanner.js';
 import { onTier } from './premium.js';
 import { inviteFromHash } from './invite.js';
 import { renderAcademie } from './academie.js';
+import { renderBaleines, stopBaleines } from './baleines.js';
 import { watchFreshness } from './fresh.js';
 import { enablePressedState } from './motion.js';
 
 enablePressedState();
 
 const $ = id => document.getElementById(id);
-const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'compte'];
+const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'baleines', 'compte'];
 // Actifs connus du site, par symbole : projets, marchés des setups, setup en jeu. Servent au ticker et à Mon compte.
 const known = { projects: new Map(), assets: new Map(), live: new Map() };
 const quotes = new Map(); // derniers prix OKX du ticker
@@ -44,7 +45,7 @@ function route() {
   const tab = { projet: 'projets', setup: 'setups', paire: 'setups', indicateur: $('ind-back').hash.slice(1), crypto: 'marche' }[target] || target;
   document.querySelectorAll('#nav [data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   // Sur mobile, Outils est rangé dans Plus pour que la barre du bas tienne.
-  $('more').classList.toggle('on', ['historique', 'scanner', 'impots', 'premium', 'academie'].includes(tab) || (['outils', 'heatmap'].includes(tab) && matchMedia('(max-width: 700px)').matches));
+  $('more').classList.toggle('on', ['historique', 'scanner', 'impots', 'premium', 'academie', 'baleines'].includes(tab) || (['outils', 'heatmap'].includes(tab) && matchMedia('(max-width: 700px)').matches));
   $('me').classList.toggle('on', tab === 'compte');
   $('menu').hidden = true;
   $('more').setAttribute('aria-expanded', 'false');
@@ -68,6 +69,9 @@ function route() {
   if (code) { history.replaceState(null, '', `${location.pathname}#premium`); takeInvite(code); }
   if (target === 'scanner') renderScanner();
   if (target === 'academie') renderAcademie(decodeURIComponent(id || ''));
+  // Baleines : le direct (lectures Hyperliquid) ne tourne que quand l'onglet est affiché.
+  if (target === 'baleines') renderBaleines();
+  else stopBaleines();
 }
 
 $('more').addEventListener('click', () => {
