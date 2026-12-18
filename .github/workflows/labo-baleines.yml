@@ -1,0 +1,15 @@
+# Labo temporaire de l'onglet Baleines (à supprimer avant fusion).
+name: Labo baleines
+on:
+  push:
+    paths: ['scripts/lab/**', '.github/workflows/labo-baleines.yml']
+jobs:
+  lab:
+    if: github.ref != 'refs/heads/claude/clever-clarke-GPRNq'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/lab/baleines-probe.mjs
