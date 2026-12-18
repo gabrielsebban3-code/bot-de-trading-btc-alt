@@ -4,6 +4,7 @@
 import { esc, money, pct, price } from './format.js';
 import { PERIODS, coins, squarify, summary, tileColor, tileInk } from './treemap.js';
 import { star, watchlist } from './watchlist.js';
+import { skeleton } from './skeleton.js';
 
 const URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&price_change_percentage=1h,24h,7d';
 const EVERY = 120_000;
@@ -71,7 +72,7 @@ function render() {
   const list = state.raw ? coins(state.raw, state.top) : [];
   $('heatmap-warn').innerHTML = state.error ? `<div class="warn">${esc(state.error)}</div>` : '';
   if (!list.length) {
-    $('heatmap').innerHTML = `<div class="empty">${state.error ? 'Heatmap indisponible pour le moment.' : 'Chargement des prix…'}</div>`;
+    $('heatmap').innerHTML = state.error ? '<div class="empty">Heatmap indisponible pour le moment.</div>' : skeleton('Chargement des prix…', 'chart');
     $('heatmap-sub').textContent = '';
     $('heatmap-movers').innerHTML = '';
     $('heatmap-info').hidden = true;

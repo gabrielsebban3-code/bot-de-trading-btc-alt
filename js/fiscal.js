@@ -4,6 +4,7 @@
 import { esc, fmt } from './format.js';
 import { isPremium, onTier, premiumBox } from './premium.js';
 import { EXEMPT, STABLES, TYPES, compute, dcaOps, importFile, makePriceAt, normalizeOp, rates, standing, yearOf, yearSummary, years } from './fiscal-lib.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 const DAY = 86_400_000;
@@ -71,7 +72,7 @@ const ops = () => (isPremium() ? mine : example || []);
 export async function renderImpots() {
   const el = $('impots');
   if (!el) return;
-  if (!prices.index) el.innerHTML = '<div class="box"><div class="empty">Chargement des prix…</div></div>';
+  if (!prices.index) el.innerHTML = `<div class="box">${skeleton('Chargement des prix…')}</div>`;
   await loadPrices(['BTC', 'ETH', ...mine.flatMap(o => [o.asset, o.to].filter(Boolean))]);
   if (!example) example = buildExample();
   draw();

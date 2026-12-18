@@ -18,6 +18,9 @@ import { onTier } from './premium.js';
 import { inviteFromHash } from './invite.js';
 import { renderAcademie } from './academie.js';
 import { watchFreshness } from './fresh.js';
+import { enablePressedState } from './motion.js';
+
+enablePressedState();
 
 const $ = id => document.getElementById(id);
 const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'compte'];

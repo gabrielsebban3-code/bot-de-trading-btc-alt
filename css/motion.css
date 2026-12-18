@@ -1,0 +1,57 @@
+/* Dinexo : réglages centraux des animations et des zones de toucher.
+   Tout le site lit ces valeurs : pour rendre une animation plus lente ou plus vive, on change UNE ligne ici.
+   Chargé avant css/style.css (index.html, pages légales, fiches /crypto/).
+
+   Classement par fréquence d'usage (règle « fréquent = moins d'animation ») :
+   - très fréquent (appui sur un bouton, onglet, filtre, tri, défilement) : --dur-instant, mouvement minimal ;
+   - occasionnel (menu, panneau qui s'ouvre, message qui arrive, icône qui change) : --dur-fast à --dur-normal ;
+   - rare ou important (première étoile, Premium activé, contenu qui se dévoile) : --dur-reveal à --dur-rich. */
+:root {
+  /* Durées */
+  --dur-instant: 80ms;   /* retour d'un appui, changement d'onglet */
+  --dur-fast: 180ms;     /* changement d'icône, menu « Plus » */
+  --dur-normal: 240ms;   /* panneau qui s'ouvre, bandeau qui arrive */
+  --dur-pulse: 280ms;    /* pulsation de confirmation */
+  --dur-reveal: 450ms;   /* contenu qui se dévoile (masque) */
+  --dur-rich: 500ms;     /* moment rare et important, jamais plus long */
+  --dur-spring: 570ms;   /* temps pour que le ressort ci-dessous se pose */
+  --stagger: 50ms;       /* décalage entre éléments qui arrivent en cascade */
+
+  /* Courbes */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);          /* arrivée qui ralentit à la fin */
+  --ease-in: cubic-bezier(.55, 0, 1, .45);           /* sortie qui accélère, sans rebond */
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);       /* déplacement d'un point à un autre */
+  --ease-elastic: cubic-bezier(.34, 1.56, .64, 1);   /* arrivée avec un petit dépassement */
+  --ease-spring: var(--ease-elastic);                /* remplacé par le vrai ressort si le navigateur sait le faire */
+
+  /* Ressort (raideur 300, amortissement 20, masse 1) : dépasse de 10 % puis se pose. Traduit en courbe juste en dessous. */
+  --spring-stiffness: 300;
+  --spring-damping: 20;
+  --spring-mass: 1;
+
+  /* Amplitudes */
+  --press-scale: .97;    /* bouton qui s'enfonce sous le doigt */
+  --pulse-scale: 1.08;   /* pulsation de confirmation */
+  --pop-from: .9;        /* taille de départ d'un menu ou d'un panneau qui apparaît */
+  --icon-out-scale: .6;  /* icône qui s'en va */
+  --icon-blur: 4px;      /* flou de l'icône qui s'en va */
+
+  /* Zones de toucher (loi de Fitts) */
+  --tap-min: 44px;       /* zone cliquable minimum avec une souris */
+  --tap-gap: 8px;        /* espace minimum entre deux cibles */
+  --tap-visual: 40px;    /* taille dessinée des petits boutons sur écran tactile (la zone cliquable, elle, fait --tap-min) */
+}
+/* Écran tactile (téléphone, tablette) : cibles de 48 px. */
+@media (pointer: coarse) { :root { --tap-min: 48px; } }
+
+/* Vrai ressort pour les navigateurs récents (Safari 17.2+, Chrome 113+, Firefox 112+), sinon la courbe élastique. */
+@supports (transition-timing-function: linear(0, 1)) { :root {
+  --ease-spring: linear(0, .029, .100, .209, .326, .450, .571, .692, .793, .879, .955, 1.011, 1.052, 1.080, 1.098, 1.106, 1.106, 1.101, 1.091, 1.079, 1.066, 1.053, 1.039, 1.028, 1.018, 1.009, 1.002, .997, .993, .990, .989, .989, .989, .990, .991, .992, .994, .995, .996, .998, 1);
+} }
+
+/* « Réduire les animations » activé sur l'appareil : plus aucun mouvement, seulement des fondus courts. */
+@media (prefers-reduced-motion: reduce) { :root {
+  --press-scale: 1; --pulse-scale: 1; --pop-from: 1; --icon-out-scale: 1; --icon-blur: 0px;
+  --ease-elastic: ease-out; --ease-spring: ease-out;
+  --stagger: 0ms; --dur-reveal: 180ms; --dur-rich: 180ms; --dur-spring: 180ms;
+} }

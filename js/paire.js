@@ -7,6 +7,7 @@ import { macdOf } from './crypto-lib.js';
 import { star } from './watchlist.js';
 import { delayed, historyDays } from './premium.js';
 import { OUTCOME, TREND, cap, dirTag, pctTxt, sumR, lastTradeOf, liveOf, okxUrl, outcomeCls, parisDay, plainPct, px, radarBody, setupsData, contextBox } from './setups.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 const DAY = 86_400_000;
@@ -70,7 +71,7 @@ function page(a, d) {
     ${contextBox(a)}
     <div class="box mk cx-box">
       <div class="tools" id="pa-periods" role="group" aria-label="Période">${PERIODS.map(([l]) => `<button type="button" class="chip" data-pap="${l}" aria-pressed="${state.period === l}">${l}</button>`).join('')}</div>
-      <div class="cx-chart" id="pa-chart">${d ? '' : '<div class="empty">Chargement du graphique…</div>'}</div>
+      <div class="cx-chart" id="pa-chart">${d ? '' : skeleton('Chargement du graphique…', 'chart')}</div>
       <p class="fine pa-legend">${legend(a, live)}</p>
     </div>
     <div class="detail">

@@ -3,6 +3,7 @@
 // #academie/x3 (exercice du module 3), #academie/exam (examen final).
 // Le contenu (≈ 370 Ko) n'est chargé qu'à la première ouverture de l'onglet. La progression reste sur l'appareil.
 import { esc } from './format.js';
+import { skeleton } from './skeleton.js';
 
 const KEY = 'dinexo-academie';
 const EXAM_N = 30;
@@ -187,7 +188,7 @@ function renderTest(root, kind, n) {
 export async function renderAcademie(id = '') {
   const root = $('academie');
   if (!data) {
-    root.innerHTML = '<p class="muted">Chargement de la formation…</p>';
+    root.innerHTML = skeleton('Chargement de la formation…', 'cards');
     try { data = await import('./academie-data.js'); } catch {
       root.innerHTML = '<p class="muted">La formation n\'a pas pu se charger. Vérifie ta connexion puis recharge la page.</p>';
       return;

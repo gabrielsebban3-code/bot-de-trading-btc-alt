@@ -4,6 +4,7 @@
 // on fait glisser, on touche une bougie pour ouvrir la fiche de sa jambe, et la liste des jambes recentre le graphique.
 import { fmt } from './format.js';
 import { LEG, LEG_TESTS, legDetails, legsOf, mergeLive, weeksOf } from './legs-lib.js';
+import { skeleton } from './skeleton.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
 const DAY = 86_400_000;
@@ -117,7 +118,7 @@ function shell() {
       <p><b class="dot-bot">●</b> <b class="dot-top">●</b> <b>Rond = placé après coup.</b> Il marque le vrai creux (vert) ou le vrai sommet (orange) d'une jambe terminée : on ne le connaît qu'une fois la flèche suivante apparue. Sur la jambe en cours, le rond suit le plus haut (ou le plus bas) atteint pour l'instant et peut encore bouger (marqué « Provisoire »).</p>
     </div>
     <div class="jb-read" aria-live="polite"></div>
-    <div class="jb-chart" role="img" aria-label="Graphique des jambes"><div class="empty">Chargement du graphique…</div></div>
+    <div class="jb-chart" role="img" aria-label="Graphique des jambes">${skeleton('Chargement du graphique…', 'chart')}</div>
     <p class="jb-hint">Pince ou fais défiler pour zoomer, fais glisser pour te déplacer. Touche une bougie pour voir sa jambe. La dernière bougie, plus pâle, n'est pas finie : elle suit le prix en direct et ne compte pour une flèche qu'à sa clôture.</p>
     <div class="jb-leg"></div>
     <p class="jb-sum"></p>

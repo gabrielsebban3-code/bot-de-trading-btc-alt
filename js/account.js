@@ -8,6 +8,7 @@ import { since, whatsNew } from './whatsnew.js';
 import { MAX_ALERTS, checkAlerts, guessDir, normalizeAlerts, parsePrice } from './pricealerts.js';
 import { ALERTS, alertLimit, delayed, isPremium, setPremium } from './premium.js';
 import { DURATIONS, INVITE_KEY, durationText, inviteLink, inviteState, redeemText, storedInvite } from './invite.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 export const accountsOn = Boolean(SUPABASE.url && SUPABASE.key);
@@ -375,7 +376,7 @@ function renderAccount() {
   if (!accountsOn) {
     el.innerHTML = '<h2>Connexion</h2><p class="txt">La connexion arrive bientôt. En attendant, ta watchlist est gardée sur cet appareil.</p>';
   } else if (!sb) {
-    el.innerHTML = `<h2>Connexion</h2>${note || '<p class="txt muted">Chargement…</p>'}`;
+    el.innerHTML = `<h2>Connexion</h2>${note || `<div class="txt">${skeleton('Chargement…')}</div>`}`;
   } else if (user) {
     const plan = isPremium() ? '<span class="ptag">Premium</span>' : premium ? 'Gratuit (vue admin)' : 'Gratuit · <a href="#premium">voir Premium</a>';
     el.innerHTML = `<h2>Connecté</h2><dl>${row('Adresse', esc(user.email))}${row('Formule', plan)}${row('Watchlist', 'la même sur tous tes appareils')}</dl>${note}
@@ -410,9 +411,17 @@ function renderAccount() {
 
 // Alertes de prix --------------------------------------------------------------------------------------------
 
-async function saveAlerts() {
+// L'écran change tout de suite (on n'attend pas le serveur). Si l'enregistrement échoue après un ajout ou une
+// suppression faits par le visiteur (`before` = la liste d'avant), on remet la liste d'avant et on le dit.
+async function saveAlerts(before) {
+  const sent = alerts;
   const { error } = await sb.from('profiles').update({ alerts }).eq('id', user.id);
-  if (error) { notice = 'Tes alertes n\'ont pas pu être enregistrées. Réessaie plus tard.'; renderAccount(); }
+  if (!error) return;
+  if (before && alerts === sent) {
+    alerts = before;
+    notice = 'Ton changement n\'a pas pu être enregistré, on l\'a annulé. Réessaie plus tard.';
+  } else notice = 'Tes alertes n\'ont pas pu être enregistrées. Réessaie plus tard.';
+  renderAccount();
 }
 
 function suggestDir() {
@@ -434,9 +443,10 @@ function addAlert(e) {
   $('alert-msg').textContent = msg;
   if (msg) return;
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const before = alerts;
   alerts = [{ id, symbol, dir: f.dir.value, price: target, created: Date.now(), hit: null }, ...alerts].slice(0, MAX_ALERTS);
   f.target.value = '';
-  saveAlerts();
+  saveAlerts(before);
   renderAlerts();
   window.dispatchEvent(new Event('dinexo-alerts')); // le ticker va chercher le prix de ce nouvel actif
 }
@@ -446,8 +456,9 @@ function onAlertAction(e) {
   if (b?.dataset.act === 'notify') { Notification.requestPermission().then(renderAlerts); return; }
   if (!b) return;
   const id = b.dataset.alert;
+  const before = alerts;
   alerts = b.dataset.act === 'again' ? alerts.map(a => (a.id === id ? { ...a, hit: null, created: Date.now() } : a)) : alerts.filter(a => a.id !== id);
-  saveAlerts();
+  saveAlerts(before);
   renderAlerts();
 }
 
