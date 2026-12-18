@@ -1241,6 +1241,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .bl-kv { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 12px; color: var(--muted); }
 .bl-kv span { display: grid; gap: 2px; }
 .bl-kv b { font: 500 15px var(--mono); color: var(--fg); }
+.bl-kv b.up { color: var(--up); } .bl-kv b.down { color: var(--down); }
 .bl-coins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 700px) { .bl-coins { grid-template-columns: 1fr; } }
 .bl-coin { padding: 12px 14px; display: grid; gap: 6px; }

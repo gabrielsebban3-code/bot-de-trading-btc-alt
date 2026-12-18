@@ -180,12 +180,12 @@ export const longPct = (L, S) => (L + S > 0 ? (L / (L + S)) * 100 : null);
 
 // Camp en mots simples.
 export function campWord(p) {
-  if (p == null) return 'aucune position';
-  if (p >= 65) return 'nettement acheteurs';
-  if (p >= 55) return 'plutôt acheteurs';
-  if (p > 45) return 'partagés';
-  if (p > 35) return 'plutôt vendeurs';
-  return 'nettement vendeurs';
+  if (p == null) return "n'ont aucune position";
+  if (p >= 65) return "penchent nettement vers l'achat";
+  if (p >= 55) return "penchent plutôt vers l'achat";
+  if (p > 45) return 'sont partagées';
+  if (p > 35) return 'penchent plutôt vers la vente';
+  return 'penchent nettement vers la vente';
 }
 
 // Une ligne d'historique (une par heure) : [heure, achat $, vente $, traders acheteurs, vendeurs, puis achat/vente des cryptos suivies].

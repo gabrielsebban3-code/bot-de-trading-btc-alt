@@ -234,7 +234,7 @@ function hero(agg) {
   return `<div class="box bl-hero">
     <div class="bl-big"><b class="${p == null ? '' : p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</b> de leur argent parie sur la hausse</div>
     ${meter(p)}
-    <p class="bl-line">Les baleines sont <b>${campWord(p)}</b>. ${agg.nl} acheteur${agg.nl > 1 ? 's' : ''}, ${agg.ns} vendeur${agg.ns > 1 ? 's' : ''}${agg.flat ? `, ${agg.flat} sans position` : ''}.</p>
+    <p class="bl-line">Les baleines <b>${campWord(p)}</b>. Trader par trader : ${agg.nl} surtout à l'achat, ${agg.ns} surtout à la vente${agg.flat ? `, ${agg.flat} sans position` : ''}.</p>
     <p class="bl-line">${delta(p, rowPct(y))}</p>
     <div class="bl-kv"><span>À l'achat (long)<b class="up">${usd(agg.L)}</b></span><span>À la vente (short)<b class="down">${usd(agg.S)}</b></span><span>Gain en cours<b>${signedUsd(agg.upnl)}</b></span></div>
   </div>`;

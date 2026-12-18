@@ -93,10 +93,10 @@ test('aggregate : argent et traders par camp, BTC ETH SOL d\'abord', () => {
   assert.deepEqual(a.coins.map(c => c.coin), ['BTC', 'SOL', 'DOGE']);
   assert.equal(longPct(a.coins[0].L, a.coins[0].S), 75);
   assert.equal(a.coins[0].lev, 10);
-  assert.equal(campWord(75), 'nettement acheteurs');
-  assert.equal(campWord(50), 'partagés');
-  assert.equal(campWord(40), 'plutôt vendeurs');
-  assert.equal(campWord(null), 'aucune position');
+  assert.equal(campWord(75), "penchent nettement vers l'achat");
+  assert.equal(campWord(50), 'sont partagées');
+  assert.equal(campWord(40), 'penchent plutôt vers la vente');
+  assert.equal(campWord(null), "n'ont aucune position");
 });
 
 test('historique : une ligne par heure, ligne d\'il y a 24 h, part par crypto', () => {
