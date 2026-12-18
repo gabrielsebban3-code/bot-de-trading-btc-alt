@@ -248,7 +248,7 @@ function coinTile(coin, agg) {
     <div class="bl-ch"><b class="mono">${coin}</b>${mid ? `<span class="mono muted">${price(mid)}\u00a0$</span>` : ''}</div>
     <div class="bl-cp"><b class="${p == null ? '' : p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</b> à l'achat</div>
     ${meter(p)}
-    <div class="bl-cs">${c ? `${c.nl} long · ${c.ns} short · ${usd(c.L + c.S)} en jeu` : 'aucune baleine dessus'}</div>
+    <div class="bl-cs">${c ? `${c.nl} à l'achat · ${c.ns} à la vente · ${usd(c.L + c.S)} en jeu` : 'aucune baleine dessus'}</div>
     <div class="bl-cs">${HIST_COINS.includes(coin) ? delta(p, rowPct(yesterday(), coin)) : ''}</div>
   </div>`;
 }
@@ -280,7 +280,7 @@ function drawPairs(agg = aggregate(current())) {
   const list = agg.coins;
   const shown = ui.pairsAll ? list : list.slice(0, 12);
   el.innerHTML = `<div class="wrap"><table class="bl-table"><thead><tr><th class="l">Crypto</th><th>Baleines</th><th class="l">Part à l'achat</th><th>Long</th><th>Short</th><th>Levier moyen</th><th>Gain en cours</th></tr></thead><tbody>${
-    shown.map(c => { const p = longPct(c.L, c.S); return `<tr><td class="l mono"><b>${esc(c.coin)}</b></td><td class="num">${c.n}<small class="muted"> (${c.nl}\u00a0L · ${c.ns}\u00a0S)</small></td><td class="l"><span class="bl-pm">${meter(p)}<span class="num ${p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</span></span></td><td class="num up">${usd(c.L)}</td><td class="num down">${usd(c.S)}</td><td class="num">${c.lev ? `×${fmt(c.lev, 0)}` : '—'}</td><td class="num">${signedUsd(c.upnl)}</td></tr>`; }).join('')
+    shown.map(c => { const p = longPct(c.L, c.S); return `<tr><td class="l mono"><b>${esc(c.coin)}</b></td><td class="num">${c.n}<small class="muted bl-sub">${c.nl} à l'achat · ${c.ns} à la vente</small></td><td class="l"><span class="bl-pm">${meter(p)}<span class="num ${p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</span></span></td><td class="num up">${usd(c.L)}</td><td class="num down">${usd(c.S)}</td><td class="num">${c.lev ? `×${fmt(c.lev, 0)}` : '—'}</td><td class="num">${signedUsd(c.upnl)}</td></tr>`; }).join('')
   }</tbody></table></div>${list.length > 12 ? `<button type="button" class="bl-more" data-bl="pairs">${ui.pairsAll ? 'Voir moins' : `Voir les ${list.length} cryptos`}</button>` : ''}
   <p class="bl-foot">Long = parie sur la hausse. Short = parie sur la baisse. Levier : ×10 veut dire que le trader engage 10 fois l'argent qu'il a mis de côté pour cette position (gains et pertes 10 fois plus forts).</p>`;
 }
@@ -301,7 +301,7 @@ function traderRow({ t, l, s }) {
   const coins = Object.entries(t.book?.coins || {}).sort((a, b) => b[1].val - a[1].val);
   const open = ui.open.has(t.id);
   const net = l - s;
-  const campTxt = l + s === 0 ? '<span class="muted">sans position</span>' : `<span class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? 'acheteur' : 'vendeur'} ${usd(Math.abs(net))}</span>`;
+  const campTxt = l + s === 0 ? '<span class="muted">Sans position</span>' : `<span class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? 'Surtout à l\'achat' : 'Surtout à la vente'} · ${usd(Math.abs(net))}</span>`;
   const chips = coins.slice(0, 3).map(([c, p]) => `<span class="bl-chip ${p.sz > 0 ? 'up' : 'down'}">${esc(c)} ${p.sz > 0 ? 'L' : 'S'}</span>`).join('') + (coins.length > 3 ? `<span class="bl-chip">+${coins.length - 3}</span>` : '');
   const moved = t.prevRank && t.prevRank !== t.rank ? `<small class="${t.prevRank > t.rank ? 'up' : 'down'}">${t.prevRank > t.rank ? '▲' : '▼'}</small>` : '';
   return `<div class="bl-tr${open ? ' open' : ''}">
@@ -359,10 +359,16 @@ function drawHistory() {
   <div class="bl-legend"><span><i class="l1"></i>Toutes les cryptos</span><span><i class="l2"></i>Bitcoin</span><span class="muted">Au-dessus de 50 % : plus d'argent à l'achat qu'à la vente.</span></div>`;
 }
 
-// Le test honnête (résultat du labo du 18 décembre 2026, voir scripts et notes du projet).
+// Le test honnête : labo du 18 décembre 2026 (90 jours, du 19 septembre au 17 décembre). À chaque date, on a pris les 50 meilleurs
+// des 30 jours d'avant (sans regarder le futur), retrouvé leurs positions passées et regardé le prix 1, 3 et 7 jours après.
 function testBlock() {
   return `<h2>Est-ce que suivre les baleines marche ?</h2>
-  <div class="box bl-test"><p><b>Pour l'instant, rien ne le prouve.</b> Suivre les gros traders ne dit pas où va le prix. Ces traders peuvent aussi avoir d'autres comptes, ou se couvrir ailleurs : on n'en voit qu'une partie.</p></div>`;
+  <div class="box bl-test">
+    <p><b>Non, pas mieux que la tendance.</b> On a testé sur 90 jours (19 septembre – 17 décembre 2026) : chaque jour, on a pris les 50 meilleurs traders du mois d'avant, retrouvé leurs positions de ce jour-là, puis regardé le prix 7 jours plus tard, sur BTC, ETH, SOL et HYPE.</p>
+    <p>Les baleines étaient vendeuses presque tout le temps et le marché a baissé. Leur camp a eu raison 74 % du temps à 7 jours… mais vendre tous les jours, sans rien regarder, avait raison 79 % du temps. À 1 jour, c'est 54 % contre 53 % : du pile ou face.</p>
+    <p>Quand leur camp bouge d'un jour à l'autre, ça ne dit rien sur la suite du prix. Et le résultat change d'une moitié de la période à l'autre.</p>
+    <p class="muted">À savoir : on n'a pu tester que les traders encore gagnants aujourd'hui, ce qui avantage les baleines. Une partie de leurs positions anciennes a dû être reconstruite à partir de leurs ordres. Un trader peut aussi avoir d'autres comptes ou se couvrir ailleurs : on n'en voit qu'une partie. Cette page sert à voir ce que font les gros, pas à savoir où va le prix.</p>
+  </div>`;
 }
 
 function methodBlock() {

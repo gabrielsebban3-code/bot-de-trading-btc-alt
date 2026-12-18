@@ -1259,7 +1259,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .bl-foot { font-size: 12px; color: var(--muted); margin: 10px 2px 0; line-height: 1.5; }
 .bl-foot a { text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .bl-table td small { font-size: 11px; }
-.bl-pm { display: inline-flex; align-items: center; gap: 8px; min-width: 130px; }
+.bl-pm { display: inline-flex; align-items: center; gap: 8px; min-width: 104px; }
+.bl-table small.bl-sub { display: block; font-family: var(--sans); }
 .bl-pm .bl-meter { flex: 1; height: 6px; }
 .bl-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .bl-filters .chip { min-height: 36px; }
@@ -1284,6 +1285,8 @@ html { -webkit-tap-highlight-color: transparent; }
   .bl-th { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .bl-camp { grid-column: 2 / -1; }
   .bl-moves li { grid-template-columns: 1fr; gap: 2px; }
+  .bl-pm { min-width: 0; }
+  .bl-pm .bl-meter { display: none; }
 }
 .bl-card { padding: 4px 14px 14px; background: var(--panel2); display: grid; gap: 10px; }
 .bl-card .wrap.flat { border-top: 0; background: var(--panel); border-radius: 8px; }
