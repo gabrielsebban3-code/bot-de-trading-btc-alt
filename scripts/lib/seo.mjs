@@ -31,6 +31,7 @@ function page({ site, root, title, description, canonical, body }) {
   <meta name="theme-color" content="#0c0d10">
   <link rel="icon" href="${root}icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="${root}apple-touch-icon.png">
+  <link rel="stylesheet" href="${root}css/motion.css">
   <link rel="stylesheet" href="${root}css/style.css">
 </head>
 <body class="seo">

@@ -278,7 +278,7 @@ jobs:
           # mockup/ (ancienne maquette d'octobre, faux chiffres) reste dans le dépôt comme référence, mais n'est plus publié.
           cp -r index.html css js fonts legal icon.svg apple-touch-icon.png og-image.png _site/
           v="${GITHUB_SHA::8}"
-          sed -i -E "s#\"(css/style\.css|js/app\.js)\"#\"\1?v=$v\"#g" _site/index.html
+          sed -i -E "s#\"(css/style\.css|css/motion\.css|js/app\.js)\"#\"\1?v=$v\"#g" _site/index.html
           sed -i -E "s#^(import .*'\./[a-z0-9-]+\.js)';#\1?v=$v';#" _site/js/*.js
           grep -q "js/app.js?v=$v" _site/index.html
           echo "Version des scripts : $v ($(grep -l "?v=$v" _site/js/*.js | wc -l) fichiers JS)"

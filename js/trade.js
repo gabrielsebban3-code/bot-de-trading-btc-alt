@@ -8,6 +8,7 @@ import { testTrade } from './outils.js';
 import { deSym } from './crypto-lib.js';
 import { delayed, hoursText, premiumBox, tooOld, visibleIn } from './premium.js';
 import { OUTCOME, cap, dirTag, moodOf, pctTxt, riskOf, liveOf, newsLink, okxUrl, outcomeTag, plainPct, projectLink, px, setupsData, statusTag } from './setups.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 const DAY = 86_400_000, BAR = 4 * 3600_000;
@@ -62,7 +63,7 @@ function page(s) {
     <p class="sub">${esc(a.name)} · perpétuel OKX · bougie ${UNIT()} du ${when(s.time)} (heure de Paris)</p>
     <div class="box tr-brief"><h2>En bref</h2><p class="txt">${brief(s, a)}</p></div>
     <div class="box mk cx-box"><h2>Le trade sur le graphique</h2>
-      <div class="cx-chart" id="tr-chart"><div class="empty">Chargement du graphique…</div></div>
+      <div class="cx-chart" id="tr-chart">${skeleton('Chargement du graphique…', 'chart')}</div>
       <p class="fine pa-legend">La flèche montre l'entrée, les ronds la vente de la moitié et la sortie. Les pointillés montrent l'entrée, le stop et l'objectif.</p></div>
     <div class="detail tr-detail">
       <div class="stack">

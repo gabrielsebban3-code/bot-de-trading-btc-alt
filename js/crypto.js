@@ -10,6 +10,7 @@ import { newsRows, newsWhere } from './news.js';
 import { partnersBox } from './partners.js';
 import { star } from './watchlist.js';
 import { sourceLate, sourceTime } from './fresh-lib.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -47,7 +48,7 @@ export async function renderCrypto(id) {
   const box = $('crypto');
   clearInterval(timer);
   if (!/^[a-z0-9-]{1,80}$/.test(id)) { box.innerHTML = '<div class="box"><div class="empty">Crypto inconnue.</div></div>'; return; }
-  if (current?.id !== id) { live = null; box.innerHTML = '<div class="box"><div class="empty">Chargement de la fiche…</div></div>'; }
+  if (current?.id !== id) { live = null; box.innerHTML = `<div class="box">${skeleton('Chargement de la fiche…', 'chart')}</div>`; }
   let d;
   try { d = await load(id); } catch {
     if (location.hash.slice(1).split('/')[1] === id) {

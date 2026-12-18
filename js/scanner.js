@@ -5,6 +5,7 @@
 import { ago, esc, fmt, money, pct } from './format.js';
 import { isPremium, onTier, premiumBox } from './premium.js';
 import { TREND, dirTag, okxUrl, plainPct, px } from './setups.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 const FREE_ROWS = 3;
@@ -39,7 +40,7 @@ export async function renderScanner() {
   const el = $('scanner');
   if (!el) return;
   if (!data) {
-    el.innerHTML = '<div class="box"><div class="empty">Chargement du scanner…</div></div>';
+    el.innerHTML = `<div class="box">${skeleton('Chargement du scanner…', 'lines')}</div>`;
     loading ??= fetch('data/scanner.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     data = await loading;
     loading = null;

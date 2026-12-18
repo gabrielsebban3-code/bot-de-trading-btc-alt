@@ -4,6 +4,7 @@
 // en panneaux dessous, sur le même axe du temps. Pincer ou molette pour zoomer, glisser pour se déplacer.
 import { esc, fmt, money, price } from './format.js';
 import { TFS, ageText, applyTick, bucket, lastPer, supplyCandles, fromDays, fromSiteFile, mergePages, pageCursors, parseFunding, parseOi, parseOkx, smaBars, tfOf, valueAt } from './mkchart-lib.js';
+import { skeleton } from './skeleton.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.mjs';
 const OKX = 'https://www.okx.com/api/v5';
@@ -121,7 +122,7 @@ function shell() {
     <div class="tools mc-layers" role="group" aria-label="Ajouter au graphique">${LAYERS.map(([k, l]) => chip('on', k, `<i class="key k-${k}"></i>${l}`, Boolean(st.on[k]))).join('')}</div>
     <p class="mc-status" aria-live="polite"></p>
     <div class="mc-read"></div>
-    <div class="mc-chart" role="img" aria-label="Graphique en bougies"><div class="empty">Chargement des bougies…</div></div>
+    <div class="mc-chart" role="img" aria-label="Graphique en bougies">${skeleton('Chargement des bougies…', 'chart')}</div>
     <p class="mc-hint">Pince l'écran (ou utilise la molette) pour zoomer, fais glisser pour remonter dans le temps. Touche une bougie pour lire ses chiffres au-dessus du graphique. Bougie verte : le prix a monté pendant la bougie ; rouge : il a baissé. La dernière bougie n'est pas finie : elle suit le prix en direct.</p>
     <details class="mc-help"><summary>Que veulent dire les ajouts ?</summary><ul>
       <li><b>Volume</b> : combien de dollars ont été échangés pendant chaque bougie. Une forte hausse avec beaucoup de volume est plus solide qu'avec peu.</li>

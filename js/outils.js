@@ -11,6 +11,7 @@ import { ZONES, fngZone, fundingZone, oiZone, rankZone } from './outils-zones.js
 import { HL_GROUPS, longShare, oiChange } from './hyperliquid-lib.js';
 import { LIQ_COINS } from './liquidations-lib.js';
 import { drawHeat } from './liq-heatmap.js';
+import { skeleton } from './skeleton.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'dinexo-outils';
@@ -1135,7 +1136,7 @@ function liqTool() {
   // Carte dans le temps (photos de chaque heure).
   const slot = H?.slot || 60;
   const heat = (H?.heat?.[key] || []).filter(s => s[3]?.length);
-  const heatPart = H === null ? note('Chargement de la carte dans le temps…')
+  const heatPart = H === null ? skeleton('Chargement de la carte dans le temps…', 'chart')
     : heat.length >= 2 ? `${heatmap(heat, { slot, zoom: Math.min(zoom, 12), title: `Zones de liquidation heure par heure (${sym}, Hyperliquid)` })}
       ${note(`Une colonne par heure, sur ${heat.length >= 168 * 60 / slot ? '7 jours' : `${heatSpan(heat, slot)} pour l'instant (jusqu'à 7 jours)`}. Plus la case est foncée, plus il y a d'argent à liquider à ce prix à ce moment-là. Rouge sous la ligne du prix : longs. Vert au-dessus : shorts. Une zone qui reste foncée longtemps, ce sont des positions qui restent ouvertes.`)}`
       : note('La carte dans le temps se remplit à chaque mise à jour (une photo par heure) : reviens dans quelques heures.');
@@ -1190,7 +1191,7 @@ function liqTool() {
     evol,
     evol ? note(`Une photo par jour depuis le ${hist.length ? day(hist[0][0]) : 'lancement'}. Quand la courbe rouge monte, des longs à levier s'accumulent juste sous le prix ; quand la verte monte, des shorts juste au-dessus.`) : '',
     `<h3 class="t-h3">3. Ce qui a vraiment été liquidé</h3>`,
-    H === null ? note('Chargement…') : realPart
+    H === null ? skeleton('Chargement…') : realPart
       ? `${realPart}${note(`Sur les 72 dernières heures : ${mUsd(realSum(realShown, 1))} de longs et ${mUsd(realSum(realShown, 2))} de shorts liquidés sur OKX (contrats en USDT). Barre rouge vers le bas : des longs vendus de force. Verte vers le haut : des shorts rachetés de force. OKX ne garde que 24 h : l'historique plus ancien est celui qu'on enregistre nous-mêmes.`)}`
       : note('Pas encore assez d\'heures enregistrées : reviens plus tard.'),
     `<div class="t-sub">Ce qu'on voit, et ce qu'on ne voit pas</div>`,

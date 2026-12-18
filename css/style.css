@@ -422,7 +422,7 @@ body.seo .bar { justify-content: space-between; }
   .menu { top: auto; bottom: calc(100% + 8px); }
   /* Heatmap et Outils passent dans le menu Plus : le bas d'écran garde les 5 onglets principaux */
   nav > a.bar-only { display: none; }
-  .menu a.menu-only { display: block; }
+  .menu a.menu-only { display: flex; align-items: center; }
   footer { padding-block: 20px 90px; }
   .updated { margin-left: 0; width: 100%; order: 2; }
   .theme { margin-left: auto; order: 1; }
@@ -1154,3 +1154,72 @@ body.jb-locked { overflow: hidden; }
   .mc .tools .chip { flex: none; }
   .mc-layers { flex-wrap: wrap !important; }
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Réponse immédiate et zones de toucher (règles 10 et 8). Les durées et tailles viennent de css/motion.css.
+   --------------------------------------------------------------------------------------------------------------- */
+html { -webkit-tap-highlight-color: transparent; }
+/* Un bouton s'enfonce légèrement dès que le doigt ou la souris appuie (avant même de relâcher). */
+:where(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a) {
+  transition-property: transform, background-color, border-color, color, filter, opacity;
+  transition-duration: var(--dur-instant);
+  transition-timing-function: var(--ease-out);
+}
+:is(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a):not(:disabled):active {
+  transform: scale(var(--press-scale));
+}
+/* Lignes pleine largeur : on fonce le fond au lieu de les rétrécir. */
+:is(button.row, a.row, .fi-ch, summary, .ac-mod > button, .ac-mod li a):active { background-color: var(--panel2); }
+
+/* Boutons qui effacent : écartés des boutons courants, poussés au bout de la ligne. */
+.links .btn.danger, .links [data-fclear] { margin-left: auto; }
+.row .btn[data-act="delete"] { margin-left: 12px; }
+.tools { gap: var(--tap-gap); }
+
+/* Écran tactile : chaque cible fait au moins 48 px (--tap-min), sans changer le dessin sur ordinateur.
+   Les petits boutons gardent un dessin de 40 px (--tap-visual) et reçoivent une marge invisible qui porte la zone à 48 px. */
+@media (pointer: coarse) {
+  .btn, .buy, .links a, .star.wide, .ac-btn, .ac-opt, .stale button, .more-btn, a.row, button.row, .ac-mod li a { min-height: var(--tap-min); }
+  .chip, .me, .intro button:not(.intro-more) { min-height: var(--tap-visual); }
+  .chip { min-width: var(--tap-min); }
+  .chip, a.chip, .cx-cross a.chip, .btn, .buy, .links a, .star.wide { display: inline-flex; align-items: center; justify-content: center; }
+  .more-btn { display: flex; align-items: center; justify-content: center; }
+  .theme { width: var(--tap-visual); height: var(--tap-visual); }
+  .t-del, .jb-ico { width: var(--tap-min); height: var(--tap-min); }
+  /* Onglets : toute la hauteur de la barre est cliquable, la pastille de l'onglet ouvert garde sa taille (bordure transparente). */
+  nav a, nav > .more > button { min-height: var(--tap-min); display: flex; align-items: center; justify-content: center; border: solid transparent; border-width: 7px 2px; }
+  nav a, nav a.on, nav > .more > button, nav button.on { background-clip: padding-box; }
+  .menu a { min-height: var(--tap-min); display: flex; align-items: center; justify-content: flex-start; gap: 6px; border: 0; }
+  .logo, footer .legal-links a { min-height: var(--tap-min); display: inline-flex; align-items: center; }
+  select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { min-height: var(--tap-min); }
+  summary, .box details.more > summary { padding-block: 14px; }
+  .links { gap: var(--tap-gap); }
+  .t-chips { padding-block: 4px; } /* bande qui défile : laisse la place à la zone de toucher des filtres */
+  /* Zone de toucher invisible agrandie autour du dessin. Les liens au milieu d'une phrase ou d'un tableau gardent leur taille. */
+  .chip, .me, .theme, .intro button:not(.intro-more), .star:not(.wide), .intro-more, .hm-info .x, .alert button, .toast button, th button.sort, .item .meta a.tag, .box h2 a, .row.wl .go { position: relative; }
+  .chip::after, .me::after, .theme::after, .intro button:not(.intro-more)::after, .star:not(.wide)::after, .intro-more::after, .hm-info .x::after, .alert button::after, .toast button::after, th button.sort::after, .item .meta a.tag::after, .box h2 a::after, .row.wl .go::after {
+    content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: max(100%, var(--tap-min)); height: max(100%, var(--tap-min));
+  }
+}
+/* Barre d'onglets du bas (téléphone) : les 6 onglets se partagent la largeur, donc chacun fait au moins 48 px de large. */
+@media (max-width: 700px) {
+  nav a, nav > .more { flex: 1 1 0; min-width: 0; }
+  nav > .more > button { width: 100%; }
+}
+
+/* Formes grises d'attente (js/skeleton.js). Le texte n'apparaît que si l'attente dépasse 1 seconde. */
+.skel { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.sk-shapes { display: flex; flex-direction: column; gap: 10px; }
+.skel-cards .sk-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.sk-shapes i { display: block; height: 12px; border-radius: 6px; background: var(--panel2); animation: sk-breathe 1.4s var(--ease-in-out) infinite; }
+.sk-shapes i.sk-short { width: 55%; }
+.sk-shapes i.sk-card { height: 90px; border-radius: var(--r); }
+.sk-shapes i.sk-chart { height: 220px; border-radius: 8px; }
+.heatmap .skel { position: absolute; inset: 0; }
+.heatmap .skel .sk-chart { height: auto; flex: 1; }
+.heatmap .skel .sk-shapes { flex: 1; }
+.sk-late { font-size: 13px; color: var(--muted); text-align: center; opacity: 0; animation: sk-late 1ms 1s forwards; }
+@keyframes sk-breathe { 50% { opacity: .45; } }
+@keyframes sk-late { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sk-shapes i { animation: none; } }
