@@ -1226,7 +1226,7 @@ html { -webkit-tap-highlight-color: transparent; }
 
 /* Onglet Baleines (js/baleines.js) : traders Hyperliquid en direct */
 .bl-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--fg2); margin-bottom: 12px; }
-.bl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--low); flex: none; }
+.bl-dot { display: inline-block; vertical-align: middle; width: 9px; height: 9px; border-radius: 50%; background: var(--low); flex: none; }
 .bl-dot.on { background: var(--up); box-shadow: 0 0 0 3px var(--up-soft); animation: bl-pulse 2s ease-in-out infinite; }
 .bl-dot.warn { background: var(--mid); }
 @keyframes bl-pulse { 50% { box-shadow: 0 0 0 6px transparent; } }

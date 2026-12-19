@@ -332,7 +332,7 @@ function drawTop(traders = current()) {
     const last = live.alerts.find(a => a.id === t.id) || live.moves.find(m => m.id === t.id) || (data.moves || []).find(m => m.id === t.id);
     const ws = live.topAt.get(t.id);
     return `<div class="box bl-top">
-      <div class="bl-ch"><b>n° ${t.rank} · ${esc(traderName(t))}</b>${signedUsd(t.m)}</div>
+      <div class="bl-ch"><b>${t.name ? `n° ${t.rank} · ${esc(t.name)}` : esc(traderName(t))}</b><span>${signedUsd(t.m)} <small class="muted">en 30 j</small></span></div>
       <div class="bl-cs">${ws ? `<span class="bl-dot on"></span> positions reçues ${secs(ws)}` : live.readAt.has(t.id) ? `relu ${secs(live.readAt.get(t.id))}` : 'en attente du direct'}</div>
       ${coins.length ? `<ul class="bl-pos">${coins.slice(0, 6).map(([c, p]) => `<li><b class="mono">${esc(c)}</b> ${sideTag(p.sz)} <span class="num">${usd(p.val)}</span> <span class="num">${signedUsd(p.upnl)}</span></li>`).join('')}</ul>${coins.length > 6 ? `<div class="bl-cs">+ ${coins.length - 6} autres positions</div>` : ''}` : '<div class="bl-cs">Aucune position ouverte.</div>'}
       ${last ? `<div class="bl-cs">Dernier mouvement : ${esc(moveText(last))} (${secs(last.t)})</div>` : ''}
