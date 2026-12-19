@@ -134,3 +134,21 @@ test('addFavs : heures passées sur chaque crypto', () => {
   assert.deepEqual(f, { BTC: 2, ETH: 1 });
   assert.deepEqual(topFavs(f, 1), ['BTC']);
 });
+
+test('topAlerts : nouvelle position, fermeture, arrivée dans le top, rien après un trou de 2 h', async () => {
+  const { topAlerts } = await import('../js/baleines-lib.js');
+  const book = coins => ({ coins, read: 1 });
+  const c = (sz, mark = 100) => ({ sz, mark });
+  const top = [{ id: 'a' }, { id: 'b' }];
+  const s0 = { at: 0, books: { a: book({ BTC: c(5000) }) } };
+  const now = 3_600_000;
+  const r = topAlerts(s0, top, { a: book({ ETH: c(-2000) }), b: book({}) }, now);
+  const kinds = r.alerts.map(x => `${x.id}:${x.kind}:${x.coin ?? ''}`).sort();
+  assert.deepEqual(kinds, ['a:close:BTC', 'a:open:ETH', 'b:enter:']);
+  assert.equal(r.state.at, now);
+  assert.deepEqual(Object.keys(r.state.books).sort(), ['a', 'b']);
+  // petite position : pas d'alerte
+  assert.equal(topAlerts(r.state, top, { a: book({ ETH: c(-2000), SOL: c(10) }), b: book({}) }, now + 1).alerts.length, 0);
+  // dernière lecture trop vieille : on repart de zéro, sans alerte
+  assert.equal(topAlerts(s0, top, { a: book({ ETH: c(-2000) }) }, 3 * 3_600_000).alerts.length, 0);
+});

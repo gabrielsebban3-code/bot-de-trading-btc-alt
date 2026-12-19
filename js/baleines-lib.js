@@ -267,3 +267,26 @@ export const topFavs = (favs, n = 3) => Object.entries(favs || {}).sort((a, b) =
 // Nom affiché : le pseudo public s'il existe, sinon « Baleine n° … ».
 export const shortAddr = a => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export const traderName = t => t.name || `Baleine n° ${t.rank}`;
+
+// Alertes sur les 3 meilleurs traders : nouvelle position, retournement ou fermeture d'au moins 100 000 $.
+export const TOP_ALERT = { n: 3, minValue: 100_000, kinds: ['open', 'flip', 'close'], maxGapMs: 2 * 3_600_000 };
+
+// Compare les positions des meilleurs traders avec la dernière lecture gardée.
+// state : { at, books: { id: book } } ; top : [{ id, rank, name }] ; books : { id: book } lus maintenant.
+// Renvoie les alertes (mouvements et arrivées dans le top) et le nouvel état. Rien n'est signalé si la dernière lecture
+// a plus de 2 heures (on ne sait plus quand le mouvement a eu lieu) : on repart de zéro.
+export function topAlerts(state, top, books, now, rules = TOP_ALERT) {
+  const fresh = Number.isFinite(state?.at) && now - state.at <= rules.maxGapMs;
+  const prev = fresh ? state.books || {} : {};
+  const alerts = [];
+  for (const t of top) {
+    const after = books[t.id];
+    if (!after) continue;
+    if (fresh && !prev[t.id]) { alerts.push({ kind: 'enter', id: t.id, t: now }); continue; }
+    for (const m of diffMoves({ [t.id]: prev[t.id] }, { [t.id]: after }, now, { minValue: rules.minValue })) if (rules.kinds.includes(m.kind)) alerts.push(m);
+  }
+  const keep = {};
+  for (const t of top) keep[t.id] = books[t.id] ?? (fresh ? prev[t.id] : undefined);
+  for (const k of Object.keys(keep)) if (!keep[k]) delete keep[k];
+  return { alerts, state: { at: now, books: keep } };
+}

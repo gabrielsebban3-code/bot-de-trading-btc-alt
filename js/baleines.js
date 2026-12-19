@@ -4,7 +4,7 @@
 // à la seconde (websocket « allMids »). Tout s'arrête quand l'onglet n'est pas affiché ou que l'écran est caché.
 import { esc, fmt, money, price } from './format.js';
 import { skeleton } from './skeleton.js';
-import { HIST_COINS, MAIN_COINS, aggregate, campWord, diffMoves, longPct, moveText, rowAgo, rowPct, shortAddr, topFavs, traderBook, traderName, withMids } from './baleines-lib.js';
+import { HIST_COINS, MAIN_COINS, TOP_ALERT, aggregate, campWord, diffMoves, longPct, moveText, rowAgo, rowPct, shortAddr, topFavs, traderBook, traderName, withMids } from './baleines-lib.js';
 
 const $ = id => document.getElementById(id);
 const HL = 'https://api.hyperliquid.xyz/info';
@@ -17,7 +17,7 @@ let data = null;
 let loading = null;
 const live = {
   on: false, books: new Map(), readAt: new Map(), mids: null, midsAt: 0, moves: [], sweepAt: 0, sweeps: 0,
-  errors: 0, pausedUntil: 0, ws: null, timer: null, tick: null, failed: false, lastTouch: 0, lastTables: 0,
+  states: new Map(), topAt: new Map(), alerts: [], errors: 0, pausedUntil: 0, ws: null, timer: null, tick: null, failed: false, lastTouch: 0, lastTables: 0,
 };
 const ui = { open: new Set(), filter: 'all', pairsAll: false, tradersAll: false, movesAll: false, hist: 7 };
 
@@ -88,14 +88,8 @@ async function sweep() {
       const t = traders[i++];
       try {
         const states = await Promise.all(t.addrs.map(readState));
-        const book = traderBook(states);
-        const before = live.books.get(t.id);
-        if (live.readAt.has(t.id)) {
-          for (const m of diffMoves({ [t.id]: before }, { [t.id]: book }, Date.now())) live.moves.unshift(m);
-          live.moves.length = Math.min(live.moves.length, 100);
-        }
-        live.books.set(t.id, book);
-        live.readAt.set(t.id, Date.now());
+        t.addrs.forEach((a, k) => live.states.set(a, states[k]));
+        applyBook(t, traderBook(states));
         ok++;
       } catch (e) {
         if (e.limit) limited = true;
@@ -114,17 +108,64 @@ async function sweep() {
   live.timer = setTimeout(sweep, Math.max(1000, period - (Date.now() - begun)));
 }
 
+// Nouvelles positions d'un trader : mouvements ajoutés au fil, et pour les 3 premiers, alerte sur l'écran.
+function applyBook(t, book) {
+  const before = live.books.get(t.id);
+  const now = Date.now();
+  if (live.readAt.has(t.id)) {
+    const top = t.rank <= TOP_ALERT.n;
+    for (const m of diffMoves({ [t.id]: before }, { [t.id]: book }, now, { minValue: top ? TOP_ALERT.minValue : 250_000 })) {
+      live.moves.unshift(m);
+      if (top && TOP_ALERT.kinds.includes(m.kind)) alertTop(t, m);
+    }
+    live.moves.length = Math.min(live.moves.length, 100);
+  }
+  live.books.set(t.id, book);
+  live.readAt.set(t.id, now);
+}
+
+// Les 3 meilleurs sont suivis par le websocket d'Hyperliquid (positions poussées dès qu'elles changent), dans la limite
+// de 10 comptes suivis par connexion. Au-delà, ils restent relus comme les autres.
+const topTraders = () => data.traders.slice(0, TOP_ALERT.n);
+const topAddrs = () => topTraders().flatMap(t => t.addrs);
+function onTopState(user, st) {
+  const addr = String(user || '').toLowerCase();
+  live.states.set(addr, st);
+  const t = topTraders().find(x => x.addrs.includes(addr));
+  if (!t || !t.addrs.every(a => live.states.has(a))) return;
+  applyBook(t, traderBook(t.addrs.map(a => live.states.get(a))));
+  live.topAt.set(t.id, Date.now());
+}
+
+// Alerte : bandeau sur la page, et notification de l'appareil si la personne l'a demandée.
+const NOTIFY = 'dinexo-baleines-notif';
+const wantsNotif = () => { try { return localStorage.getItem(NOTIFY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted'; } catch { return false; } };
+function alertTop(t, m) {
+  live.alerts.unshift({ ...m, name: traderName(t), rank: t.rank });
+  live.alerts.length = Math.min(live.alerts.length, 20);
+  drawAlert();
+  if (wantsNotif()) {
+    try { new Notification(`🐋 ${traderName(t)} (n° ${t.rank})`, { body: moveText(m), tag: `${t.id}-${m.coin}-${m.kind}` }); } catch { /* refusé par le navigateur */ }
+  }
+}
+
 // Prix de toutes les cryptos d'Hyperliquid, poussés environ chaque seconde.
 function openSocket() {
   if (live.ws || typeof WebSocket === 'undefined') return;
   let ws;
   try { ws = new WebSocket(WS); } catch { return; }
   live.ws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
+    const addrs = topAddrs();
+    if (addrs.length <= 10) for (const user of addrs) ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'clearinghouseState', user } }));
+  };
   ws.onmessage = e => {
     try {
       const m = JSON.parse(e.data);
       if (m.channel === 'allMids' && m.data?.mids) { live.mids = m.data.mids; live.midsAt = Date.now(); }
+      // Positions d'un des 3 premiers (pas d'autre marché que les cryptos : « dex » vide).
+      else if (m.channel === 'clearinghouseState' && m.data?.clearinghouseState && !m.data.dex) onTopState(m.data.user, m.data.clearinghouseState);
     } catch { /* message illisible */ }
   };
   ws.onclose = () => {
@@ -151,6 +192,8 @@ function layout(el) {
     <div class="bl-status" id="bl-status" role="status"></div>
     <div id="bl-hero"></div>
     <div class="bl-coins" id="bl-coins"></div>
+    <div id="bl-alert" aria-live="polite"></div>
+    <div class="section"><h2>Les 3 meilleurs, à la seconde</h2><p class="sub">Leurs positions arrivent dès qu'elles changent. Une nouvelle position, un retournement ou une fermeture d'au moins 100 000 $ s'affiche en haut de la page.</p><div id="bl-top"></div></div>
     <div class="section"><h2>Mouvements des baleines</h2><p class="sub">Positions ouvertes, fermées, renforcées ou retournées (au moins 250 000 $).</p><div class="box" id="bl-moves"></div></div>
     <div class="section"><h2>Sur quelles cryptos ?</h2><p class="sub">Combien de baleines sont sur chaque crypto, et de quel côté est leur argent.</p><div id="bl-pairs"></div></div>
     <div class="section"><h2>Les 50 traders</h2><p class="sub">Classés par gain des 30 derniers jours. Touche un trader pour voir toutes ses positions.</p><div id="bl-traders"></div></div>
@@ -166,12 +209,21 @@ function onClick(e) {
   const b = e.target.closest('[data-bl]');
   if (!b) return;
   const [kind, v] = b.dataset.bl.split(':');
-  if (kind === 'open') { ui.open.has(v) ? ui.open.delete(v) : ui.open.add(v); drawTraders(); return; }
+  if (kind === 'open') {
+    // Depuis le top 3 ou le fil des mouvements : on ouvre la fiche dans la liste et on y descend.
+    const jump = b.closest('#bl-top, #bl-moves');
+    if (jump) { ui.open.add(v); ui.filter = 'all'; ui.tradersAll = true; } else if (ui.open.has(v)) ui.open.delete(v); else ui.open.add(v);
+    drawTraders();
+    if (jump) document.querySelector(`#bl-traders [data-bl="open:${v}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return;
+  }
   if (kind === 'filter') { ui.filter = v; drawTraders(); return; }
   if (kind === 'pairs') { ui.pairsAll = !ui.pairsAll; drawPairs(); return; }
   if (kind === 'traders') { ui.tradersAll = !ui.tradersAll; drawTraders(); return; }
   if (kind === 'moves') { ui.movesAll = !ui.movesAll; drawMoves(); return; }
-  if (kind === 'hist') { ui.hist = Number(v); drawHistory(); }
+  if (kind === 'hist') { ui.hist = Number(v); drawHistory(); return; }
+  if (kind === 'notif') { askNotif(); return; }
+  if (kind === 'dismiss') { live.alerts = []; drawAlert(); }
 }
 
 function drawAll() {
@@ -192,6 +244,7 @@ function drawLive(force = false) {
   if (force || (Date.now() - live.lastTables > 5000 && Date.now() - live.lastTouch > 1500)) {
     live.lastTables = Date.now();
     drawMoves();
+    drawTop(traders);
     drawPairs(agg);
     drawTraders(traders);
   }
@@ -251,6 +304,44 @@ function coinTile(coin, agg) {
     <div class="bl-cs">${c ? `${c.nl} à l'achat · ${c.ns} à la vente · ${usd(c.L + c.S)} en jeu` : 'aucune baleine dessus'}</div>
     <div class="bl-cs">${HIST_COINS.includes(coin) ? delta(p, rowPct(yesterday(), coin)) : ''}</div>
   </div>`;
+}
+
+function drawAlert() {
+  const el = $('bl-alert');
+  if (!el) return;
+  const a = live.alerts[0];
+  el.innerHTML = a ? `<div class="box bl-new ${a.kind === 'close' ? '' : a.side === 'long' ? 'up' : 'down'}"><b>🐋 ${esc(a.name)} (n° ${a.rank})</b> ${esc(moveText(a))} <span class="muted">· ${secs(a.t)}</span>${live.alerts.length > 1 ? ` <span class="muted">· ${live.alerts.length - 1} autre${live.alerts.length > 2 ? 's' : ''} plus bas</span>` : ''}<button type="button" class="bl-x" data-bl="dismiss" aria-label="Fermer l'alerte">×</button></div>` : '';
+}
+
+async function askNotif() {
+  if (typeof Notification === 'undefined') { ui.notifMsg = "Ce navigateur ne peut pas afficher de notifications. Sur iPhone, ajoute d'abord Dinexo à l'écran d'accueil (Partager → Sur l'écran d'accueil), ou utilise les alertes Discord."; drawTop(); return; }
+  const on = wantsNotif();
+  if (on) { try { localStorage.removeItem(NOTIFY); } catch { /* stockage indisponible */ } ui.notifMsg = ''; drawTop(); return; }
+  const p = await Notification.requestPermission().catch(() => 'denied');
+  if (p === 'granted') { try { localStorage.setItem(NOTIFY, '1'); } catch { /* stockage indisponible */ } ui.notifMsg = "C'est noté : tant que cette page est ouverte, une notification arrive à chaque nouvelle position des 3 meilleurs."; }
+  else ui.notifMsg = 'Les notifications sont bloquées pour ce site dans ton navigateur.';
+  drawTop();
+}
+
+function drawTop(traders = current()) {
+  const el = $('bl-top');
+  if (!el) return;
+  const top = traders.slice(0, TOP_ALERT.n);
+  const cards = top.map(t => {
+    const coins = Object.entries(t.book?.coins || {}).sort((a, b) => b[1].val - a[1].val);
+    const last = live.alerts.find(a => a.id === t.id) || live.moves.find(m => m.id === t.id) || (data.moves || []).find(m => m.id === t.id);
+    const ws = live.topAt.get(t.id);
+    return `<div class="box bl-top">
+      <div class="bl-ch"><b>n° ${t.rank} · ${esc(traderName(t))}</b>${signedUsd(t.m)}</div>
+      <div class="bl-cs">${ws ? `<span class="bl-dot on"></span> positions reçues ${secs(ws)}` : live.readAt.has(t.id) ? `relu ${secs(live.readAt.get(t.id))}` : 'en attente du direct'}</div>
+      ${coins.length ? `<ul class="bl-pos">${coins.slice(0, 6).map(([c, p]) => `<li><b class="mono">${esc(c)}</b> ${sideTag(p.sz)} <span class="num">${usd(p.val)}</span> <span class="num">${signedUsd(p.upnl)}</span></li>`).join('')}</ul>${coins.length > 6 ? `<div class="bl-cs">+ ${coins.length - 6} autres positions</div>` : ''}` : '<div class="bl-cs">Aucune position ouverte.</div>'}
+      ${last ? `<div class="bl-cs">Dernier mouvement : ${esc(moveText(last))} (${secs(last.t)})</div>` : ''}
+      <button type="button" class="bl-link bl-sm" data-bl="open:${t.id}">Voir le détail</button>
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div class="bl-coins">${cards}</div>
+    <div class="bl-notif"><button type="button" class="bl-more" data-bl="notif">${wantsNotif() ? 'Arrêter les notifications' : 'Me prévenir sur cet appareil'}</button>
+    <p class="bl-foot">${esc(ui.notifMsg || '')} Page fermée : les mêmes alertes arrivent sur le Discord de Dinexo, en général en moins de 10 minutes.</p></div>`;
 }
 
 function drawMoves() {
