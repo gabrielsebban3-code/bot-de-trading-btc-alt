@@ -46,6 +46,7 @@
           <span class="menu" id="menu" hidden>
             <a href="#heatmap" data-tab="heatmap" class="menu-only">Heatmap</a>
             <a href="#outils" data-tab="outils" class="menu-only">Outils</a>
+            <a href="#baleines" data-tab="baleines">Baleines <span class="ptag new-tag">nouveau</span></a>
             <a href="#academie" data-tab="academie">Académie <span class="ptag new-tag">nouveau</span></a>
             <a href="#historique" data-tab="historique">Historique</a>
             <a href="#scanner" data-tab="scanner">Scanner <span class="ptag free-only">✦</span></a>
@@ -315,6 +316,15 @@
       <p class="sub">Quelles cryptos sont en tendance, lesquelles viennent de donner un signal, lesquelles en sont proches.</p>
       <div id="scanner"></div>
     </section>
+    <!-- Baleines : les traders qui gagnent le plus sur Hyperliquid, en direct (js/baleines.js) -->
+    <section class="page" id="page-baleines">
+      <div class="intro" data-intro="baleines"><span class="i">i</span>
+        <p>Sur Hyperliquid, chaque compte est public. On suit les <b>50 traders qui ont gagné le plus d'argent ces 30 derniers jours</b> et on regarde en direct s'ils parient sur la hausse ou sur la baisse, et sur quelles cryptos. <span><b>Long</b> = parie sur la hausse (achat). <b>Short</b> = parie sur la baisse (vente). <b>Levier</b> = miser plus que l'argent qu'on a (×10 = dix fois plus) : gains et pertes sont multipliés d'autant. Attention : suivre les gros traders ne dit pas où va le prix (voir le test en bas de page).</span></p>
+        <button type="button">Compris</button></div>
+      <h1>Baleines Hyperliquid</h1>
+      <p class="sub">Les 50 traders qui gagnent le plus : achètent-ils ou vendent-ils, et sur quoi ?</p>
+      <div id="baleines"></div>
+    </section>
     <!-- Impôts : calculateur de l'impôt sur les ventes de cryptos (Premium) -->
     <!-- Académie : formation (js/academie.js) -->
     <section class="page" id="page-academie">
@@ -362,7 +372,7 @@
   </main>
 
   <footer>
-    <p><b>Ceci n'est pas un conseil financier.</b> Dinexo est un outil d'information. Le trading de cryptomonnaies et de matières premières comporte un risque élevé de perte en capital. Données : DefiLlama, CoinGecko, Binance, OKX. Actu : sources officielles, agences de presse via Google News, médias crypto, Whale Alert. Les taux de réussite passés ne garantissent pas les résultats futurs.</p>
+    <p><b>Ceci n'est pas un conseil financier.</b> Dinexo est un outil d'information. Le trading de cryptomonnaies et de matières premières comporte un risque élevé de perte en capital. Données : DefiLlama, CoinGecko, Binance, OKX, Hyperliquid. Actu : sources officielles, agences de presse via Google News, médias crypto, Whale Alert. Les taux de réussite passés ne garantissent pas les résultats futurs.</p>
     <div class="legal-links" role="navigation" aria-label="Informations légales"><a href="legal/mentions-legales.html">Mentions légales</a> · <a href="legal/confidentialite.html">Confidentialité</a> · <a href="legal/cookies.html">Cookies et stockage</a> · <a href="legal/cgu.html">Conditions d'utilisation</a> · <a href="legal/accessibilite.html">Accessibilité</a></div>
     <!-- seo:fiches -->
   </footer>
