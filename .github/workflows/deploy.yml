@@ -54,7 +54,7 @@ jobs:
         if: env.PUBLISH == 'true'
         run: |
           mkdir -p previous
-          for f in projects market setups setups-court news alerts marche outils liq-history scanner; do
+          for f in projects market setups setups-court news alerts marche outils liq-history scanner baleines; do
             # ?t= : passe le cache de GitHub Pages (10 min), sinon on compare avec une version d'il y a 2 passages.
             curl -fsSL --retry 3 --retry-all-errors "${{ steps.pages.outputs.base_url }}/data/$f.json?t=$(date +%s)" -o "previous/$f.json" || echo "Pas encore de $f.json en ligne."
           done
@@ -139,6 +139,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: node scripts/build-outils.mjs --out _site/data --previous previous/outils.json
+      # Onglet Baleines : les 50 traders qui gagnent le plus sur Hyperliquid (la page relit leurs positions en direct).
+      - name: Baleines
+        id: baleines
+        if: env.NEWS_ONLY != 'true'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: node scripts/build-baleines.mjs --out _site/data --previous previous/baleines.json
       # Une fiche par crypto du tableau de l'onglet Marché (#crypto/<id>) : bougies, levier OKX, chiffres clés.
       - name: Fiches crypto
         id: cryptos
@@ -166,7 +173,7 @@ jobs:
       - name: Compléter avec la version déjà en ligne
         run: |
           mkdir -p _site/data
-          for f in projects market setups setups-court news marche outils liq-history scanner; do
+          for f in projects market setups setups-court news marche outils liq-history scanner baleines; do
             if [ ! -s "_site/data/$f.json" ] && [ -s "previous/$f.json" ]; then
               cp "previous/$f.json" "_site/data/$f.json"
               echo "$f.json : version déjà en ligne conservée."
@@ -198,6 +205,7 @@ jobs:
           done
           if [ "${{ steps.prix.outcome }}" = failure ]; then echo "::warning::Prix pour les impôts non mis à jour à ce passage."; fi
           if [ "${{ steps.scanner.outcome }}" = failure ]; then echo "::warning::Scanner non mis à jour à ce passage."; fi
+          if [ "${{ steps.baleines.outcome }}" = failure ]; then echo "::warning::Baleines non mises à jour à ce passage."; fi
 
       # Alertes Discord : nouveaux setups confirmés et news critiques, comparés à la version déjà en ligne.
       # Au premier passage avec le lien, un message de bienvenue ; data/alerts.json retient qu'il est parti.
@@ -221,6 +229,16 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: node scripts/send-alerts.mjs --data _site/data --previous previous --state discord/alerts.json --site "${{ steps.pages.outputs.base_url }}"
+
+      # Les 3 meilleurs traders de l'onglet Baleines : alerte Discord dès qu'ils ouvrent, retournent ou ferment une position
+      # (100 000 $ ou plus). À chaque passage, actu seulement compris ; la dernière lecture est gardée avec la mémoire des alertes.
+      - name: Alertes top 3 baleines
+        if: env.PUBLISH == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: node scripts/watch-top3.mjs --baleines _site/data/baleines.json,previous/baleines.json --state discord/top3.json --site "${{ steps.pages.outputs.base_url }}"
 
       - name: Garder la mémoire des alertes
         if: env.PUBLISH == 'true' && hashFiles('discord/alerts.json') != ''
@@ -270,6 +288,17 @@ jobs:
         if: env.PUBLISH != 'true'
         continue-on-error: true
         run: cat scanner-gz.txt
+
+      - name: Données des baleines
+        if: env.PUBLISH != 'true'
+        continue-on-error: true
+        run: cat baleines-gz.txt
+
+      # Sur une autre branche : positions du top 3 lues maintenant, rien n'est envoyé.
+      - name: Aperçu des alertes top 3
+        if: env.PUBLISH != 'true'
+        continue-on-error: true
+        run: node scripts/watch-top3.mjs --baleines _site/data/baleines.json --state /tmp/top3.json && node scripts/watch-top3.mjs --baleines _site/data/baleines.json --state /tmp/top3.json
 
       # Numéro de version dans les liens vers les scripts et le style : après une mise à jour, le navigateur
       # ne mélange pas la nouvelle page avec les anciens scripts gardés en cache (10 minutes sur GitHub Pages).
