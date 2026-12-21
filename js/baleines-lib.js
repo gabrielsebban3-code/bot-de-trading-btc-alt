@@ -6,6 +6,7 @@ export const RULES = {
   top: 50, // traders gardés
   minAccount: 100_000, // argent encore sur le compte, en dollars
   maxTurnover: 300, // volume du mois / argent du compte : au-delà, robot ou teneur de marché
+  minVolume: 100_000, // volume échangé dans le mois, en dollars : en dessous, le compte ne trade pas (gain venu d'ailleurs)
   maxAddresses: 6, // compte principal + sous-comptes actifs lus en direct
   maxActiveSubs: 15, // au-delà : sans doute un fonds ou un robot à nombreuses stratégies
   luckyShare: 0.75, // part du gain du mois faite en une seule étape (environ une demi-journée) : coup isolé
@@ -38,7 +39,7 @@ export function boardRow(r) {
 // Premier tri, sans appel en plus : les comptes gagnants du mois, moins les coffres, les petits comptes, les comptes perdants
 // depuis le début et les robots. Renvoie les candidats (meilleur gain du mois d'abord) et le nombre d'écartés par raison.
 export function pickCandidates(rows, vaults = new Set(), rules = RULES) {
-  const excluded = { coffre: 0, petit: 0, perdant: 0, robot: 0 };
+  const excluded = { coffre: 0, petit: 0, perdant: 0, robot: 0, inactif: 0 };
   const out = [];
   for (const raw of rows || []) {
     const r = raw?.id ? raw : boardRow(raw);
@@ -47,6 +48,7 @@ export function pickCandidates(rows, vaults = new Set(), rules = RULES) {
     else if (r.av < rules.minAccount) excluded.petit++;
     else if (!(r.at > 0)) excluded.perdant++;
     else if (r.mv / r.av > rules.maxTurnover) excluded.robot++;
+    else if (!(r.mv >= rules.minVolume)) excluded.inactif++;
     else out.push(r);
   }
   out.sort((a, b) => b.m - a.m);

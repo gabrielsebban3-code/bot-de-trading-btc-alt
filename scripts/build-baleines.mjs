@@ -50,12 +50,12 @@ async function main() {
   const { candidates, excluded } = pickCandidates(rows, vaults);
   excluded.fonds = 0;
   excluded.coup = 0;
-  excluded.inactif = 0;
   const kept = [];
   const nextCache = { subs: {}, luck: {}, active: {} };
   let looked = 0, failed = 0;
   for (const c of candidates) {
-    if (kept.length >= RULES.top || looked >= 140) break;
+    // Plafond de temps : l'étape du site s'arrête à 8 minutes ; les lectures faites restent en mémoire pour le passage suivant.
+    if (kept.length >= RULES.top || looked >= 250 || Date.now() - started > 6.5 * 60_000) break;
     looked++;
     try {
       // Sous-comptes : relus toutes les 6 heures (ils changent rarement).
@@ -93,7 +93,7 @@ async function main() {
           act = { at: started, n };
         }
         nextCache.active[c.id] = act;
-        if (!act.n) { excluded.inactif++; continue; }
+        if (!act.n) { excluded.inactif++; console.log(`  inactif ${c.id} : volume du mois ${Math.round(c.mv)} $, compte ${Math.round(c.av)} $`); continue; }
       }
       kept.push({ ...c, addrs: sub.addrs, subs: sub.activeSubs, book });
     } catch (e) {

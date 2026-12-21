@@ -12,6 +12,12 @@ const row = (id, { av = 1e6, m = 1e5, at = 1e6, mv = 1e7, name = null } = {}) =>
 const pos = (coin, szi, value, extra = {}) => ({ position: { coin, szi: String(szi), positionValue: String(value), entryPx: '100', unrealizedPnl: '5', leverage: { value: 10 }, liquidationPx: '50', ...extra } });
 const st = (av, ...p) => ({ marginSummary: { accountValue: String(av) }, assetPositions: p });
 
+test('pickCandidates : écarte les comptes qui n\'échangent presque rien dans le mois', () => {
+  const { candidates, excluded } = pickCandidates([row(A(1), { mv: 50_000 }), row(A(2), { mv: 2e6 })]);
+  assert.deepEqual(candidates.map(c => c.id), [A(2)]);
+  assert.equal(excluded.inactif, 1);
+});
+
 test('boardRow : lit le classement public', () => {
   const r = boardRow(row(A(1).toUpperCase().replace('0X', '0x'), { name: 'Bob' }));
   assert.equal(r.id, A(1));
@@ -34,7 +40,7 @@ test('pickCandidates : écarte coffres, petits comptes, perdants et robots, trie
   ];
   const { candidates, excluded } = pickCandidates(rows, new Set([A(3)]));
   assert.deepEqual(candidates.map(c => c.id), [A(2), A(1)]);
-  assert.deepEqual(excluded, { coffre: 1, petit: 1, perdant: 1, robot: 1 });
+  assert.deepEqual(excluded, { coffre: 1, petit: 1, perdant: 1, robot: 1, inactif: 0 });
 });
 
 test('addressesOf : compte principal + sous-comptes actifs, plafonné', () => {

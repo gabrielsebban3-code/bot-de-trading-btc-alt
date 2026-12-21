@@ -7,6 +7,21 @@ const HL = 'https://api.hyperliquid.xyz/info';
 const post = async body => { for (let k = 0; k < 4; k++) { const r = await fetch(HL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return r.json(); await new Promise(s => setTimeout(s, 3000)); } return null; };
 const dump = (tag, obj) => { const s = zlib.gzipSync(JSON.stringify(obj)).toString('base64'); const n = Math.ceil(s.length / 8000); for (let i = 0; i < n; i++) console.log(`${tag} ${i + 1}/${n} ${s.slice(i * 8000, (i + 1) * 8000)}`); };
 (async () => {
+  // Contrôle de la règle « volume du mois < 100 000 $ = ne trade pas » : comptes écartés par elle, ont-ils des ordres sur 30 jours ?
+  {
+    const { pickCandidates, boardRow, RULES } = await import('../../js/baleines-lib.js');
+    const board = await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json();
+    const all = pickCandidates(board.leaderboardRows, new Set(), { ...RULES, minVolume: 0 }).candidates.slice(0, 200);
+    const low = all.filter(r => r.mv < RULES.minVolume);
+    console.log('REGLE', all.length, 'dont', low.length, 'sous 100 k$ de volume');
+    for (const r of low.slice(0, 40)) {
+      const subs = await post({ type: 'subAccounts', user: r.id });
+      const addrs = [r.id, ...(subs || []).map(x => x.subAccountUser)];
+      let n = 0;
+      for (const a of addrs.slice(0, 8)) { const f = await post({ type: 'userFillsByTime', user: a, startTime: Date.now() - 30 * 864e5, aggregateByTime: true }); n += (f || []).length; }
+      console.log('REGLE', r.id, 'gain30j', Math.round(r.m), 'volume', Math.round(r.mv), 'compte', Math.round(r.av), 'sous-comptes', addrs.length - 1, 'ordres30j', n);
+    }
+  }
   const data = JSON.parse(fs.readFileSync('_site/data/baleines.json', 'utf8'));
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'] });
