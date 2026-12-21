@@ -350,7 +350,7 @@ export function pnlCurve(portfolios, period, key = 'pnlHistory') {
 
 // Ordres récents d'un trader à partir de ses exécutions (« userFills »), une ligne par ordre, du plus récent au plus ancien.
 // Les marchés au comptant (@…, PURR/USDC) et les actions (xyz:…) sont laissés de côté, comme sur le reste de la page.
-export function fillOrders(fills) {
+export function fillOrders(fills, gapMs = 30 * 60_000) {
   const by = new Map();
   for (const f of fills || []) {
     const coin = String(f?.coin || '');
@@ -366,7 +366,22 @@ export function fillOrders(fills) {
     o.fee += num(f.fee);
     by.set(key, o);
   }
-  return [...by.values()].map(o => ({ ...o, px: o.val / o.sz })).sort((a, b) => b.t - a.t);
+  // Beaucoup de gros traders découpent un ordre en dizaines de petits morceaux (TWAP) : les ordres sur la même crypto,
+  // dans le même sens, à moins de `gapMs` d'écart, sont regroupés en une ligne.
+  const groups = [];
+  const open = new Map();
+  for (const o of [...by.values()].sort((a, b) => a.t - b.t)) {
+    const k = `${o.coin}:${o.dir}`;
+    const g = open.get(k);
+    if (g && o.t - g.t <= gapMs) {
+      g.t = o.t; g.sz += o.sz; g.val += o.val; g.pnl += o.pnl; g.fee += o.fee; g.n++;
+    } else {
+      const ng = { ...o, t0: o.t, n: 1 };
+      groups.push(ng);
+      open.set(k, ng);
+    }
+  }
+  return groups.map(o => ({ ...o, px: o.val / o.sz })).sort((a, b) => b.t - a.t);
 }
 
 // Ce que dit un ordre, en mots simples. Hyperliquid écrit « Open Long », « Close Short », « Long > Short »…

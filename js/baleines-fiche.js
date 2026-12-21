@@ -130,7 +130,7 @@ export async function coinChart(coin, h, days) {
       while (k + 1 < hist.length && hist[k + 1][0] <= hr) k++;
       return k >= 0 && hr - hist[k][0] <= 3 ? rowPct(hist[k], coin) : null;
     });
-    if (vals.filter(v => v != null).length >= 2) {
+    if (vals.filter(v => v != null).length >= 6) {
       panes.push({ title: "Part de l'argent des baleines à l'achat (%)", h: 90, fmt: v => `${fmt(v, 0)} %`, kind: 'line', lo: 0, hi: 100, ticks: [0, 50, 100], refs: [50], series: [{ key: 'camp', label: "À l'achat", cls: 'l-ind', vals }] });
     }
   }
@@ -148,7 +148,8 @@ export async function coinChart(coin, h, days) {
     panes,
   });
   const foot = $('bl-d-chartfoot');
-  if (foot) foot.textContent = panes.length ? "En bas : au-dessus de 50 %, les baleines ont plus d'argent à l'achat qu'à la vente sur cette crypto (relevé environ toutes les heures)." : "Le camp heure par heure n'est gardé que pour BTC, ETH, SOL et HYPE.";
+  if (foot) foot.textContent = panes.length ? "En bas : au-dessus de 50 %, les baleines ont plus d'argent à l'achat qu'à la vente sur cette crypto (relevé environ toutes les heures)."
+    : HIST_COINS.includes(coin) ? "Leur camp heure par heure s'affichera sous le prix dès que quelques relevés seront faits (un par heure environ)." : "Le camp heure par heure n'est gardé que pour BTC, ETH, SOL et HYPE.";
 }
 
 // ---------- Fiche d'un trader ----------
@@ -161,6 +162,7 @@ export function traderShell(t, ui) {
     <p class="sub"><span class="mono">${shortAddr(t.id)}</span> · <a href="https://app.hyperliquid.xyz/explorer/address/${esc(t.id)}" target="_blank" rel="noopener">voir le compte sur Hyperliquid ↗</a></p>
     <div class="bl-in" id="bl-d-head"></div>
     <div class="section bl-in"><h2>Ses positions</h2><div id="bl-d-pos"></div></div>
+    <div class="section bl-in" id="bl-d-other" hidden><h2>Ses paris hors cryptos</h2><p class="sub">Hyperliquid permet aussi de parier sur des actions, l'or ou le pétrole. Ces positions ne comptent pas dans le reste de l'onglet. Lues à l'ouverture de la page.</p><div id="bl-d-otherbody"></div></div>
     <div class="section bl-in"><h2>Sa courbe de gain</h2><p class="sub">Gain cumulé, positions fermées et en cours, frais déduits.</p>
       <div class="box"><div class="bl-filters" role="group" aria-label="Période">${PNL_PERIODS.map(([k, l]) => `<button type="button" class="chip" data-bl="tper:${k}" aria-pressed="${ui.tper === k}">${l}</button>`).join('')}</div>
       <div class="cx-chart" id="bl-d-chart">${skeleton('Chargement de la courbe…', 'chart')}</div><p class="bl-foot" id="bl-d-chartfoot"></p></div></div>
@@ -258,10 +260,38 @@ export async function traderFills(t, h) {
   box.innerHTML = `${st.n ? `<p class="bl-line">Depuis le ${when(orders.at(-1).t)} : <b>${st.wins} fermeture${st.wins > 1 ? 's' : ''} en gain sur ${st.n}</b> (${fmt((st.wins / st.n) * 100, 0)}\u00a0%), gain réalisé ${h.signedUsd(st.pnl)}, frais payés ${h.usd(st.fees)}.</p>` : ''}
     <ul class="bl-moves bl-fills">${shown.map(o => {
       const d = dirText(o.dir);
-      return `<li><span class="bl-when">${when(o.t)}</span><span><b class="mono">${esc(o.coin)}</b> <span class="${d.side === 'long' ? 'up' : d.side === 'short' ? 'down' : ''}">${esc(d.text)}</span> · ${h.usd(o.val)} à ${price(o.px)}\u00a0$${o.pnl ? ` · ${h.signedUsd(o.pnl)}` : ''}</span></li>`;
+      return `<li><span class="bl-when">${when(o.t)}</span><span><b class="mono">${esc(o.coin)}</b> <span class="${d.side === 'long' ? 'up' : d.side === 'short' ? 'down' : ''}">${esc(d.text)}</span> · ${h.usd(o.val)} à ${price(o.px)}\u00a0$${o.n > 1 ? ` en moyenne (${o.n} morceaux)` : ''}${o.pnl ? ` · ${h.signedUsd(o.pnl)}` : ''}</span></li>`;
     }).join('')}</ul>
     ${orders.length > 12 ? `<button type="button" class="bl-more" data-bl="fills">${h.fillsAll() ? 'Voir moins' : `Voir les ${Math.min(200, orders.length)} ordres`}</button>` : ''}
-    <p class="bl-foot">Un ordre peut être exécuté en plusieurs morceaux : ils sont regroupés ici. Le gain affiché est celui de la partie fermée.${lists.some(l => l.length >= 2000) ? ` Hyperliquid ne donne que les 2 000 dernières exécutions par compte : ici depuis le ${when(orders.at(-1).t)}.` : ''}${otherTxt}</p>`;
+    <p class="bl-foot">Un ordre découpé en plusieurs morceaux (même crypto, même sens, à moins de 30 minutes d'écart) tient sur une ligne. Le gain affiché est celui de la partie fermée.${lists.some(l => l.length >= 2000) ? ` Hyperliquid ne donne que les 2 000 dernières exécutions par compte : ici depuis le ${when(orders.at(-1).t)}.` : ''}${otherTxt}</p>`;
+}
+
+// Positions sur les autres marchés d'Hyperliquid (actions, or, pétrole… : « HIP-3 », un marché par « dex »).
+export async function traderOther(t, h) {
+  const sec = $('bl-d-other');
+  if (!sec) return;
+  let rows = [];
+  try {
+    const dexs = ((await info({ type: 'perpDexs' }, 3_600_000)) || []).filter(d => d?.name).map(d => d.name);
+    const states = await Promise.all(t.addrs.flatMap(user => dexs.map(dex => info({ type: 'clearinghouseState', user, dex }).catch(() => null))));
+    const by = new Map();
+    for (const st of states) for (const a of st?.assetPositions || []) {
+      const p = a?.position;
+      const sz = Number(p?.szi), val = Math.abs(Number(p?.positionValue));
+      if (!p?.coin || !sz || !(val >= 1000)) continue;
+      const r = by.get(p.coin) ?? { coin: p.coin, sz: 0, val: 0, upnl: 0 };
+      r.sz += sz; r.val += Math.sign(sz) * val; r.upnl += Number(p.unrealizedPnl) || 0;
+      by.set(p.coin, r);
+    }
+    rows = [...by.values()].filter(r => Math.abs(r.val) >= 1000).map(r => ({ ...r, val: Math.abs(r.val) })).sort((a, b) => b.val - a.val);
+  } catch { return; }
+  if ($('bl-d-other') !== sec || !rows.length) return;
+  const name = c => c.split(':').pop();
+  const total = rows.reduce((s, r) => s + r.val, 0);
+  sec.hidden = false;
+  $('bl-d-otherbody').innerHTML = `<div class="wrap"><table class="bl-table"><thead><tr><th class="l">Marché</th><th class="l">Sens</th><th>Taille</th><th>Gain en cours</th></tr></thead><tbody>${
+    rows.slice(0, 12).map(r => `<tr><td class="l mono"><b>${esc(name(r.coin))}</b></td><td class="l">${h.sideTag(r.sz)}</td><td class="num">${h.usd(r.val)}</td><td class="num">${h.signedUsd(r.upnl)}</td></tr>`).join('')
+  }</tbody></table></div><p class="bl-foot">${rows.length} position${rows.length > 1 ? 's' : ''} pour ${h.usd(total)} au total${rows.length > 12 ? ' (les 12 plus grosses ici)' : ''}. Noms des marchés tels qu'Hyperliquid les écrit (NVDA = Nvidia, XYZ100 = indice des 100 grandes valeurs tech, CL = pétrole…).</p>`;
 }
 
 // ---------- Commun ----------

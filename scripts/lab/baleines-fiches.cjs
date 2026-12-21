@@ -32,7 +32,7 @@ const dump = (tag, obj) => { const s = zlib.gzipSync(JSON.stringify(obj)).toStri
   await page.click('#bl-top .bl-top >> nth=0');
   await page.waitForTimeout(8000);
   console.log('TRADER', (await page.textContent('#bl-detail')).replace(/\s+/g, ' ').slice(0, 2500));
-  console.log('PNL', await page.evaluate(() => !!document.querySelector('#bl-d-chart svg')));
+  console.log('PNL', await page.evaluate(() => !!document.querySelector('#bl-d-chart svg')), 'AUTRES', await page.evaluate(() => document.querySelector('#bl-d-other')?.innerText?.slice(0, 400)));
   await shot('trader');
   console.log('ERREURS', JSON.stringify(errs.slice(0, 10)), 'APPELS', JSON.stringify(calls));
   for (const [n, b] of shots) { const k = Math.ceil(b.length / 8000); for (let i = 0; i < k; i++) console.log(`SHOT ${n} ${i + 1}/${k} ${b.slice(i * 8000, (i + 1) * 8000)}`); }
@@ -45,19 +45,13 @@ const dump = (tag, obj) => { const s = zlib.gzipSync(JSON.stringify(obj)).toStri
     out.portfolio[user] = await post({ type: 'portfolio', user });
     out.fills[user] = await post({ type: 'userFillsByTime', user, startTime: now - 7 * 864e5, aggregateByTime: true });
   }
-  // Enquête : comptes du haut de la liste sans position ni ordre sur les cryptos. Qu'ont-ils (comptant, actions) ?
-  const dexs = ((await post({ type: 'perpDexs' })) || []).filter(Boolean).map(d => d.name);
-  for (const t of data.traders.slice(0, 8)) for (const user of t.addrs) {
-    const spot = await post({ type: 'spotClearinghouseState', user });
-    const bal = (spot?.balances || []).map(b => ({ c: b.coin, tot: Number(b.total), usd: Number(b.entryNtl) })).filter(b => b.tot > 0).sort((a, b) => b.usd - a.usd).slice(0, 5);
-    const other = [];
-    for (const dex of dexs) { const st = await post({ type: 'clearinghouseState', user, dex }); for (const a of st?.assetPositions || []) other.push(`${a.position.coin} ${a.position.szi} ${Math.round(a.position.positionValue)}`); }
-    const fills = (await post({ type: 'userFillsByTime', user, startTime: now - 30 * 864e5, aggregateByTime: true })) || [];
-    const coins = {}; for (const f of fills) coins[f.coin] = (coins[f.coin] || 0) + 1;
-    const pf = await post({ type: 'portfolio', user });
-    const av = (pf || []).find(x => x[0] === 'month')?.[1]?.accountValueHistory?.slice(-1)?.[0];
-    console.log('ENQUETE', t.rank, user, 'spot', JSON.stringify(bal), 'autres', JSON.stringify(other.slice(0, 8)), 'ordres30j', fills.length, JSON.stringify(Object.entries(coins).sort((a, b) => b[1] - a[1]).slice(0, 6)), 'av', JSON.stringify(av));
+  out.dexs = await post({ type: 'perpDexs' });
+  out.other = {};
+  for (const t of data.traders.slice(0, 3)) for (const user of t.addrs) for (const d of (out.dexs || []).filter(Boolean)) {
+    const st = await post({ type: 'clearinghouseState', user, dex: d.name });
+    if (st?.assetPositions?.length) out.other[`${user}:${d.name}`] = st;
   }
+  console.log('TOP', JSON.stringify(data.traders.slice(0, 8).map(t => [t.rank, t.name, t.m, Object.keys(t.book.coins || t.book || {}).length])), 'ECARTES', JSON.stringify(data.excluded));
   dump('FICHES_GZ', out);
   dump('DATA_GZ', data);
 })();

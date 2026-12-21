@@ -4,7 +4,7 @@
 // à la seconde (websocket « allMids »). Tout s'arrête quand l'onglet n'est pas affiché ou que l'écran est caché.
 import { esc, fmt, money, price } from './format.js';
 import { skeleton } from './skeleton.js';
-import { coinChart, coinHead, coinShell, coinTables, traderChart, traderFills, traderHead, traderShell, traderTables } from './baleines-fiche.js';
+import { coinChart, coinHead, coinShell, coinTables, traderChart, traderFills, traderOther, traderHead, traderShell, traderTables } from './baleines-fiche.js';
 import { HIST_COINS, MAIN_COINS, TOP_ALERT, aggregate, campWord, diffMoves, longPct, moveText, rowAgo, rowPct, shortAddr, topFavs, traderBook, traderName, withMids } from './baleines-lib.js';
 
 const $ = id => document.getElementById(id);
@@ -84,6 +84,7 @@ function showView(v) {
     drawDetail(true);
     traderChart(t, helpers(), ui.tper);
     traderFills(t, helpers());
+    traderOther(t, helpers());
   }
 }
 
@@ -575,6 +576,7 @@ function methodBlock() {
     `On écarte les robots et teneurs de marché, qui échangent plus de ${r.maxTurnover ?? 300} fois l'argent de leur compte dans le mois : ${x.robot ?? 0}.`,
     `On écarte les comptes perdants depuis leur arrivée, même s'ils ont fait un bon mois : ${x.perdant ?? 0}. Et ceux qui ont gardé moins de ${money(r.minAccount ?? 100000)} : ${x.petit ?? 0}.`,
     `On écarte les comptes qui ont fait au moins ${fmt((r.luckyShare ?? 0.75) * 100, 0)} % du gain du mois d'un seul coup (en une demi-journée environ) : ${x.coup ?? 0}. Et ceux qui répartissent leur argent sur plus de ${r.maxActiveSubs ?? 15} sous-comptes, sans doute des fonds : ${x.fonds ?? 0}.`,
+    `On écarte les comptes qui n'ont ni position ni ordre sur les cryptos depuis 30 jours, car leur gain vient d'ailleurs (argent placé dans des coffres, paris sur les actions…) : ${x.inactif ?? 0}.`,
     "Les sous-comptes d'un trader sont additionnés. Un achat et une vente sur la même crypto se compensent.",
     "Seules les cryptos sont comptées. Les paris sur les actions ou l'or, possibles aussi sur Hyperliquid, ne le sont pas.",
     `La liste est refaite environ toutes les heures (dernière fois ${secs(Date.parse(data.generatedAt))}). Les positions, elles, sont relues en direct depuis ton navigateur, environ toutes les ${Math.round(Math.max(MIN_SWEEP, (data.traders.reduce((n, t) => n + t.addrs.length, 0) * 2 / BUDGET) * 60_000) / 1000)} secondes, et les prix à la seconde.`,

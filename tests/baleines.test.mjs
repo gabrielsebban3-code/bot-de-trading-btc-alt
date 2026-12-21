@@ -198,6 +198,11 @@ test('derniers ordres : exécutions regroupées par ordre, comptant et actions �
   assert.equal(btc.t, 6);
   const st = closedStats(orders);
   assert.deepEqual([st.n, st.wins, st.pnl, st.fees], [2, 1, 40, 4]);
+  // Morceaux d'un même ordre découpé (même crypto, même sens, < 30 min) : une seule ligne.
+  const twap = fillOrders([f(7, 'BTC', 'Open Long', 1, 100, 0, 0), f(8, 'BTC', 'Open Long', 1, 200, 0, 60_000), f(9, 'BTC', 'Open Long', 1, 300, 0, 60_000 + 31 * 60_000)]);
+  assert.equal(twap.length, 2);
+  assert.equal(twap[1].n, 2);
+  assert.equal(twap[1].px, 150);
   assert.equal(dirText('Long > Short').side, 'short');
   assert.equal(dirText('Close Long').close, true);
   assert.equal(dirText('Open Short').close, false);

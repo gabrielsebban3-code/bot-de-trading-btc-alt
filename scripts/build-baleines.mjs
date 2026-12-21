@@ -50,8 +50,9 @@ async function main() {
   const { candidates, excluded } = pickCandidates(rows, vaults);
   excluded.fonds = 0;
   excluded.coup = 0;
+  excluded.inactif = 0;
   const kept = [];
-  const nextCache = { subs: {}, luck: {} };
+  const nextCache = { subs: {}, luck: {}, active: {} };
   let looked = 0, failed = 0;
   for (const c of candidates) {
     if (kept.length >= RULES.top || looked >= 140) break;
@@ -78,6 +79,22 @@ async function main() {
       for (const a of sub.addrs) states.push(await hl({ type: 'clearinghouseState', user: a }, 2).catch(() => null));
       const book = traderBook(states);
       if (!book.read) { failed++; continue; }
+      // Aucune position sur les cryptos : a-t-il seulement passé un ordre sur une crypto ces 30 jours ? Sinon, son gain
+      // vient d'ailleurs (coffres, actions, simple dépôt) : ce n'est pas un trader de cryptos. Revu toutes les 6 heures.
+      if (!Object.keys(book.coins).length) {
+        let act = cache.active?.[c.id];
+        if (!act || started - act.at > 6 * HOUR) {
+          let n = 0;
+          for (const a of sub.addrs) {
+            const fills = await hl({ type: 'userFillsByTime', user: a, startTime: started - 30 * 24 * HOUR, aggregateByTime: true }, 40);
+            n += (fills || []).filter(f => !/[:/@]/.test(String(f?.coin || ''))).length;
+            if (n) break;
+          }
+          act = { at: started, n };
+        }
+        nextCache.active[c.id] = act;
+        if (!act.n) { excluded.inactif++; continue; }
+      }
       kept.push({ ...c, addrs: sub.addrs, subs: sub.activeSubs, book });
     } catch (e) {
       failed++;
