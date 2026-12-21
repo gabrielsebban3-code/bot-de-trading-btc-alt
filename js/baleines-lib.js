@@ -290,3 +290,101 @@ export function topAlerts(state, top, books, now, rules = TOP_ALERT) {
   for (const k of Object.keys(keep)) if (!keep[k]) delete keep[k];
   return { alerts, state: { at: now, books: keep } };
 }
+
+// ---------- Fiches détaillées (#baleines/BTC, #baleines/t/<adresse>) ----------
+
+// Les baleines placées sur une crypto, de la plus grosse position à la plus petite.
+export function coinHolders(traders, coin) {
+  const out = [];
+  for (const t of traders || []) {
+    const p = t?.book?.coins?.[coin];
+    if (p && p.val > 0) out.push({ t, p });
+  }
+  return out.sort((a, b) => b.p.val - a.p.val);
+}
+
+// Prix moyen d'entrée d'un camp (pondéré par la taille), et son gain en cours.
+export function campEntry(holders, side) {
+  let w = 0, sum = 0, val = 0, upnl = 0;
+  for (const { p } of holders) {
+    if ((side === 'long') !== (p.sz > 0) || !p.entry) continue;
+    w += Math.abs(p.sz);
+    sum += Math.abs(p.sz) * p.entry;
+    val += p.val;
+    upnl += p.upnl;
+  }
+  return w > 0 ? { entry: sum / w, val, upnl, n: holders.filter(({ p }) => (side === 'long') === (p.sz > 0)).length } : null;
+}
+
+// Prix de liquidation connus, du plus proche du prix actuel au plus loin. distance en % du prix (toujours positive).
+export function liqList(holders, mark) {
+  if (!(mark > 0)) return [];
+  return holders
+    .filter(({ p }) => p.liq > 0)
+    .map(({ t, p }) => ({ t, p, liq: p.liq, dist: (Math.abs(p.liq - mark) / mark) * 100 }))
+    .sort((a, b) => a.dist - b.dist);
+}
+
+// Courbe de gain d'un trader : la réponse « portfolio » d'Hyperliquid de chaque compte (principal et sous-comptes),
+// additionnée. period : 'day' | 'week' | 'month' | 'allTime'. Renvoie [[temps en ms, gain en $]] triés.
+export function pnlCurve(portfolios, period, key = 'pnlHistory') {
+  const series = [];
+  for (const pf of portfolios || []) {
+    const hit = (Array.isArray(pf) ? pf : []).find(x => x?.[0] === period)?.[1]?.[key];
+    const s = (hit || []).map(([t, v]) => [Number(t), num(v)]).filter(([t]) => Number.isFinite(t)).sort((a, b) => a[0] - b[0]);
+    if (s.length) series.push(s);
+  }
+  if (!series.length) return [];
+  // Chaque compte garde sa dernière valeur connue entre ses points (0 avant son premier point).
+  const times = [...new Set(series.flatMap(s => s.map(([t]) => t)))].sort((a, b) => a - b);
+  const idx = series.map(() => -1);
+  return times.map(t => {
+    let v = 0;
+    series.forEach((s, k) => {
+      while (idx[k] + 1 < s.length && s[idx[k] + 1][0] <= t) idx[k]++;
+      if (idx[k] >= 0) v += s[idx[k]][1];
+    });
+    return [t, v];
+  });
+}
+
+// Ordres récents d'un trader à partir de ses exécutions (« userFills »), une ligne par ordre, du plus récent au plus ancien.
+// Les marchés au comptant (@…, PURR/USDC) et les actions (xyz:…) sont laissés de côté, comme sur le reste de la page.
+export function fillOrders(fills) {
+  const by = new Map();
+  for (const f of fills || []) {
+    const coin = String(f?.coin || '');
+    if (!coin || coin.includes(':') || coin.includes('/') || coin.startsWith('@')) continue;
+    const sz = num(f.sz), px = num(f.px);
+    if (!(sz > 0) || !(px > 0)) continue;
+    const key = `${f.oid ?? f.hash ?? f.time}:${coin}:${f.dir}`;
+    const o = by.get(key) ?? { t: 0, coin, dir: String(f.dir || ''), sz: 0, val: 0, pnl: 0, fee: 0 };
+    o.t = Math.max(o.t, num(f.time));
+    o.sz += sz;
+    o.val += sz * px;
+    o.pnl += num(f.closedPnl);
+    o.fee += num(f.fee);
+    by.set(key, o);
+  }
+  return [...by.values()].map(o => ({ ...o, px: o.val / o.sz })).sort((a, b) => b.t - a.t);
+}
+
+// Ce que dit un ordre, en mots simples. Hyperliquid écrit « Open Long », « Close Short », « Long > Short »…
+export function dirText(dir) {
+  const d = String(dir || '');
+  if (d === 'Open Long') return { text: "Achète (ouvre ou renforce à l'achat)", side: 'long', close: false };
+  if (d === 'Open Short') return { text: 'Vend (ouvre ou renforce à la vente)', side: 'short', close: false };
+  if (d === 'Close Long') return { text: "Ferme (une partie de) son achat", side: 'long', close: true };
+  if (d === 'Close Short') return { text: 'Ferme (une partie de) sa vente', side: 'short', close: true };
+  if (d === 'Long > Short') return { text: "Se retourne : passe de l'achat à la vente", side: 'short', close: true };
+  if (d === 'Short > Long') return { text: "Se retourne : passe de la vente à l'achat", side: 'long', close: true };
+  if (d.includes('Liquidat')) return { text: 'Liquidé (position fermée de force)', side: null, close: true };
+  return { text: d || 'Ordre', side: null, close: false };
+}
+
+// Bilan des ordres qui ferment une position : combien en gain, gain réalisé total.
+export function closedStats(orders) {
+  const closes = (orders || []).filter(o => dirText(o.dir).close && o.pnl !== 0);
+  const wins = closes.filter(o => o.pnl > 0).length;
+  return { n: closes.length, wins, pnl: closes.reduce((s, o) => s + o.pnl, 0), fees: (orders || []).reduce((s, o) => s + o.fee, 0) };
+}

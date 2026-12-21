@@ -1,6 +1,7 @@
 // Onglet Baleines (js/baleines-lib.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { campEntry, closedStats, coinHolders, dirText, fillOrders, liqList, pnlCurve } from '../js/baleines-lib.js';
 import { addFavs, addHistory, addressesOf, aggregate, biggestStepShare, boardRow, campWord, diffMoves, historyRow, longPct, moveText, pickCandidates, positionsOf, rowAgo, rowPct, topFavs, traderBook, withMids } from '../js/baleines-lib.js';
 
 const A = n => `0x${String(n).padStart(40, '0')}`;
@@ -151,4 +152,53 @@ test('topAlerts : nouvelle position, fermeture, arrivée dans le top, rien aprè
   assert.equal(topAlerts(r.state, top, { a: book({ ETH: c(-2000), SOL: c(10) }), b: book({}) }, now + 1).alerts.length, 0);
   // dernière lecture trop vieille : on repart de zéro, sans alerte
   assert.equal(topAlerts(s0, top, { a: book({ ETH: c(-2000) }) }, 3 * 3_600_000).alerts.length, 0);
+});
+
+test('fiche crypto : baleines placées, prix moyen par camp, liquidations les plus proches', () => {
+  const tr = (id, coins) => ({ id, book: { coins } });
+  const traders = [
+    tr('a', { BTC: { sz: 2, val: 200, entry: 90, upnl: 20, liq: 50 } }),
+    tr('b', { BTC: { sz: 1, val: 100, entry: 120, upnl: -20, liq: 95 }, ETH: { sz: -1, val: 10 } }),
+    tr('c', { BTC: { sz: -3, val: 300, entry: 110, upnl: 30, liq: 130 } }),
+    tr('d', {}),
+  ];
+  const h = coinHolders(traders, 'BTC');
+  assert.deepEqual(h.map(x => x.t.id), ['c', 'a', 'b']);
+  const lo = campEntry(h, 'long');
+  assert.equal(lo.entry, (2 * 90 + 1 * 120) / 3);
+  assert.equal(lo.n, 2);
+  assert.equal(lo.upnl, 0);
+  assert.equal(campEntry(h, 'short').entry, 110);
+  assert.equal(campEntry([], 'long'), null);
+  const l = liqList(h, 100);
+  assert.deepEqual(l.map(x => x.t.id), ['b', 'c', 'a']);
+  assert.equal(l[0].dist, 5);
+});
+
+test('courbe de gain : comptes additionnés, chacun garde sa dernière valeur', () => {
+  const pf = pts => [['day', { pnlHistory: [] }], ['month', { pnlHistory: pts.map(([t, v]) => [t, String(v)]) }]];
+  const c = pnlCurve([pf([[1, 10], [3, 30]]), pf([[2, 5], [3, 7]])], 'month');
+  assert.deepEqual(c, [[1, 10], [2, 15], [3, 37]]);
+  assert.deepEqual(pnlCurve([pf([])], 'month'), []);
+  assert.deepEqual(pnlCurve(null, 'month'), []);
+});
+
+test('derniers ordres : exécutions regroupées par ordre, comptant et actions écartés, bilan des fermetures', () => {
+  const f = (oid, coin, dir, sz, px, pnl = 0, time = 1) => ({ oid, coin, dir, sz: String(sz), px: String(px), closedPnl: String(pnl), fee: '1', time });
+  const orders = fillOrders([
+    f(1, 'BTC', 'Open Long', 1, 100, 0, 5), f(1, 'BTC', 'Open Long', 1, 110, 0, 6),
+    f(2, 'ETH', 'Close Short', 2, 10, 50, 9), f(3, 'SOL', 'Close Long', 1, 5, -10, 3),
+    f(4, '@107', 'Buy', 1, 1), f(5, 'xyz:NVDA', 'Open Long', 1, 1), f(6, 'PURR/USDC', 'Buy', 1, 1),
+  ]);
+  assert.deepEqual(orders.map(o => o.coin), ['ETH', 'BTC', 'SOL']);
+  const btc = orders[1];
+  assert.equal(btc.sz, 2);
+  assert.equal(btc.px, 105);
+  assert.equal(btc.fee, 2);
+  assert.equal(btc.t, 6);
+  const st = closedStats(orders);
+  assert.deepEqual([st.n, st.wins, st.pnl, st.fees], [2, 1, 40, 4]);
+  assert.equal(dirText('Long > Short').side, 'short');
+  assert.equal(dirText('Close Long').close, true);
+  assert.equal(dirText('Open Short').close, false);
 });

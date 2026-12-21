@@ -4,6 +4,7 @@
 // à la seconde (websocket « allMids »). Tout s'arrête quand l'onglet n'est pas affiché ou que l'écran est caché.
 import { esc, fmt, money, price } from './format.js';
 import { skeleton } from './skeleton.js';
+import { coinChart, coinHead, coinShell, coinTables, traderChart, traderFills, traderHead, traderShell, traderTables } from './baleines-fiche.js';
 import { HIST_COINS, MAIN_COINS, TOP_ALERT, aggregate, campWord, diffMoves, longPct, moveText, rowAgo, rowPct, shortAddr, topFavs, traderBook, traderName, withMids } from './baleines-lib.js';
 
 const $ = id => document.getElementById(id);
@@ -19,7 +20,15 @@ const live = {
   on: false, books: new Map(), readAt: new Map(), mids: null, midsAt: 0, moves: [], sweepAt: 0, sweeps: 0,
   states: new Map(), topAt: new Map(), alerts: [], errors: 0, pausedUntil: 0, ws: null, timer: null, tick: null, failed: false, lastTouch: 0, lastTables: 0,
 };
-const ui = { open: new Set(), filter: 'all', pairsAll: false, tradersAll: false, movesAll: false, hist: 7 };
+const ui = { open: new Set(), filter: 'all', pairsAll: false, tradersAll: false, movesAll: false, hist: 7, cper: '7', tper: 'month', fillsAll: false, view: null, from: null };
+
+// Vue demandée par l'adresse : #baleines (liste), #baleines/BTC (une crypto), #baleines/t/0x… (un trader).
+function viewOf(hash) {
+  const [, a, b] = hash.slice(1).split('/');
+  if (a === 't' && b) return { kind: 'trader', id: decodeURIComponent(b).toLowerCase() };
+  if (a) return { kind: 'coin', coin: decodeURIComponent(a).toUpperCase() };
+  return { kind: 'main' };
+}
 
 // ---------- Chargement et démarrage ----------
 
@@ -38,8 +47,44 @@ export async function renderBaleines() {
     return;
   }
   if (!el.querySelector('#bl-status')) layout(el);
+  showView(viewOf(location.hash));
   drawAll();
+  // Retour d'une fiche : on retrouve l'endroit d'où on l'avait ouverte.
+  if (ui.view.kind === 'main' && ui.from) { document.querySelector(ui.from)?.scrollIntoView({ block: 'center' }); ui.from = null; }
   start();
+}
+
+// Passe de la liste à une fiche (ou l'inverse) sans arrêter le direct.
+function showView(v) {
+  const key = JSON.stringify(v);
+  const same = ui.view && JSON.stringify(ui.view) === key;
+  ui.view = v;
+  const main = $('bl-main'), det = $('bl-detail');
+  const page = $('page-baleines');
+  if (v.kind === 'trader' && !data.traders.some(t => t.id === v.id)) {
+    det.innerHTML = `<a class="back bl-back" href="#baleines">← Toutes les baleines</a><div class="box"><div class="empty">Ce trader ne fait plus partie des 50 meilleurs (la liste est refaite toutes les heures).</div></div>`;
+    main.hidden = true; det.hidden = false; page?.classList.add('bl-fiche');
+    return;
+  }
+  if (v.kind === 'main') {
+    det.hidden = true; det.innerHTML = ''; main.hidden = false; page?.classList.remove('bl-fiche');
+    return;
+  }
+  if (same && !det.hidden) return;
+  ui.fillsAll = false;
+  ui.dAll = false;
+  main.hidden = true; det.hidden = false; page?.classList.add('bl-fiche');
+  if (v.kind === 'coin') {
+    det.innerHTML = coinShell(v.coin, ui);
+    drawDetail(true);
+    coinChart(v.coin, helpers(), ui.cper);
+  } else {
+    const t = data.traders.find(x => x.id === v.id);
+    det.innerHTML = traderShell(t, ui);
+    drawDetail(true);
+    traderChart(t, helpers(), ui.tper);
+    traderFills(t, helpers());
+  }
 }
 
 // Quitter l'onglet arrête le direct (pas de lectures inutiles en arrière-plan).
@@ -188,7 +233,7 @@ const yesterday = () => rowAgo(data.history, hourNow(), 24);
 // ---------- Mise en page ----------
 
 function layout(el) {
-  el.innerHTML = `
+  el.innerHTML = `<div id="bl-detail" hidden></div><div id="bl-main">
     <div class="bl-status" id="bl-status" role="status"></div>
     <div id="bl-hero"></div>
     <div class="bl-coins" id="bl-coins"></div>
@@ -199,24 +244,40 @@ function layout(el) {
     <div class="section"><h2>Les 50 traders</h2><p class="sub">Classés par gain des 30 derniers jours. Touche un trader pour voir toutes ses positions.</p><div id="bl-traders"></div></div>
     <div class="section"><h2>Le camp bascule-t-il ?</h2><p class="sub">Part de l'argent des baleines placée à l'achat, heure par heure.</p><div class="box" id="bl-hist"></div></div>
     <div class="section" id="bl-test"></div>
-    <div class="section"><h2>Comment la liste est faite</h2><div class="box" id="bl-method"></div></div>`;
+    <div class="section"><h2>Comment la liste est faite</h2><div class="box" id="bl-method"></div></div></div>`;
   el.addEventListener('pointerdown', () => { live.lastTouch = Date.now(); }, { passive: true });
   el.addEventListener('click', onClick);
   el.querySelector('#bl-test').innerHTML = testBlock();
 }
 
 function onClick(e) {
+  // Lien vers une fiche : on retient d'où on part pour y revenir au retour.
+  const go = e.target.closest('a[href^="#baleines/"], [data-href]');
+  if (go && $('bl-main') && !$('bl-main').hidden) {
+    const from = go.closest('[data-from]');
+    ui.from = from ? `[data-from="${from.dataset.from}"]` : null;
+  }
+  const row = e.target.closest('[data-href]');
+  if (row && !e.target.closest('a, button')) { location.hash = row.dataset.href.slice(1); return; }
   const b = e.target.closest('[data-bl]');
   if (!b) return;
   const [kind, v] = b.dataset.bl.split(':');
   if (kind === 'open') {
-    // Depuis le top 3 ou le fil des mouvements : on ouvre la fiche dans la liste et on y descend.
-    const jump = b.closest('#bl-top, #bl-moves');
-    if (jump) { ui.open.add(v); ui.filter = 'all'; ui.tradersAll = true; } else if (ui.open.has(v)) ui.open.delete(v); else ui.open.add(v);
+    if (ui.open.has(v)) ui.open.delete(v); else ui.open.add(v);
     drawTraders();
-    if (jump) document.querySelector(`#bl-traders [data-bl="open:${v}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     return;
   }
+  if (kind === 'cper' || kind === 'tper') {
+    ui[kind] = v;
+    b.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+    const box = $('bl-d-chart');
+    if (box) box.innerHTML = skeleton('Chargement…', 'chart');
+    if (kind === 'cper') coinChart(ui.view.coin, helpers(), v);
+    else traderChart(data.traders.find(t => t.id === ui.view.id), helpers(), v);
+    return;
+  }
+  if (kind === 'dall') { ui.dAll = !ui.dAll; drawDetail(true); return; }
+  if (kind === 'fills') { ui.fillsAll = !ui.fillsAll; traderFills(data.traders.find(t => t.id === ui.view.id), helpers()); return; }
   if (kind === 'filter') { ui.filter = v; drawTraders(); return; }
   if (kind === 'pairs') { ui.pairsAll = !ui.pairsAll; drawPairs(); return; }
   if (kind === 'traders') { ui.tradersAll = !ui.tradersAll; drawTraders(); return; }
@@ -228,6 +289,7 @@ function onClick(e) {
 
 function drawAll() {
   if (!$('bl-status')) return;
+  if (ui.view && ui.view.kind !== 'main') { drawDetail(true); return; }
   drawLive(true);
   drawHistory();
   $('bl-method').innerHTML = methodBlock();
@@ -236,6 +298,7 @@ function drawAll() {
 // Toutes les secondes : état du direct, résumé, cryptos principales ; les tableaux toutes les 5 s (et pas pendant un toucher).
 function drawLive(force = false) {
   if (!$('bl-status') || !location.hash.startsWith('#baleines')) return;
+  if (ui.view && ui.view.kind !== 'main') { drawDetail(force); return; }
   const traders = current();
   const agg = aggregate(traders);
   $('bl-status').innerHTML = statusLine();
@@ -247,6 +310,45 @@ function drawLive(force = false) {
     drawTop(traders);
     drawPairs(agg);
     drawTraders(traders);
+  }
+}
+
+// ---------- Fiches (une crypto, un trader) ----------
+
+// Ce dont les fiches ont besoin : positions du moment, prix, historique, mouvements et petites mises en forme.
+function helpers(traders = current()) {
+  const byId = new Map(data.traders.map(t => [t.id, t]));
+  const seen = new Set();
+  const moves = [...live.moves, ...(data.moves || [])].filter(m => {
+    const k = `${m.id}:${m.coin}:${m.kind}:${m.to}`;
+    if (seen.has(k) || !byId.has(m.id)) return false;
+    seen.add(k);
+    return true;
+  });
+  return {
+    traders, agg: aggregate(traders), mids: live.mids, history: data.history || [], yesterday: yesterday(), moves, byId,
+    usd, signedUsd, pc0, meter, sideTag, delta, secs,
+    topAt: id => live.topAt.get(id), readAt: id => live.readAt.get(id),
+    allRows: () => ui.dAll, cper: () => ui.cper, tper: () => ui.tper, fillsAll: () => ui.fillsAll,
+  };
+}
+
+// Haut de fiche chaque seconde, tableaux toutes les 5 secondes (et pas pendant un toucher).
+function drawDetail(force = false) {
+  const v = ui.view;
+  if (!v || v.kind === 'main' || !$('bl-d-head')) return;
+  const h = helpers();
+  if (v.kind === 'coin') {
+    $('bl-d-head').innerHTML = coinHead(v.coin, h);
+  } else {
+    const t = h.traders.find(x => x.id === v.id);
+    if (!t) return;
+    $('bl-d-head').innerHTML = traderHead(t, h);
+  }
+  if (force || (Date.now() - live.lastTables > 5000 && Date.now() - live.lastTouch > 1500)) {
+    live.lastTables = Date.now();
+    if (v.kind === 'coin') coinTables(v.coin, h);
+    else traderTables(h.traders.find(x => x.id === v.id), h);
   }
 }
 
@@ -297,13 +399,14 @@ function coinTile(coin, agg) {
   const c = agg.coins.find(x => x.coin === coin);
   const p = c ? longPct(c.L, c.S) : null;
   const mid = Number(live.mids?.[coin]) || null;
-  return `<div class="box bl-coin">
+  return `<a class="box bl-coin bl-go" href="#baleines/${coin}" data-from="coin-${coin}" aria-label="${coin} : voir le détail des baleines">
     <div class="bl-ch"><b class="mono">${coin}</b>${mid ? `<span class="mono muted">${price(mid)}\u00a0$</span>` : ''}</div>
     <div class="bl-cp"><b class="${p == null ? '' : p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</b> à l'achat</div>
     ${meter(p)}
     <div class="bl-cs">${c ? `${c.nl} à l'achat · ${c.ns} à la vente · ${usd(c.L + c.S)} en jeu` : 'aucune baleine dessus'}</div>
     <div class="bl-cs">${HIST_COINS.includes(coin) ? delta(p, rowPct(yesterday(), coin)) : ''}</div>
-  </div>`;
+    <span class="bl-arrow" aria-hidden="true">Détail ›</span>
+  </a>`;
 }
 
 function drawAlert() {
@@ -331,12 +434,12 @@ function drawTop(traders = current()) {
     const coins = Object.entries(t.book?.coins || {}).sort((a, b) => b[1].val - a[1].val);
     const last = live.alerts.find(a => a.id === t.id) || live.moves.find(m => m.id === t.id) || (data.moves || []).find(m => m.id === t.id);
     const ws = live.topAt.get(t.id);
-    return `<div class="box bl-top">
+    return `<div class="box bl-top bl-go" data-href="#baleines/t/${t.id}" data-from="top-${t.id}">
       <div class="bl-ch"><b>${t.name ? `n° ${t.rank} · ${esc(t.name)}` : esc(traderName(t))}</b><span>${signedUsd(t.m)} <small class="muted">en 30 j</small></span></div>
       <div class="bl-cs">${ws ? `<span class="bl-dot on"></span> positions reçues ${secs(ws)}` : live.readAt.has(t.id) ? `relu ${secs(live.readAt.get(t.id))}` : 'en attente du direct'}</div>
       ${coins.length ? `<ul class="bl-pos">${coins.slice(0, 6).map(([c, p]) => `<li><b class="mono">${esc(c)}</b> ${sideTag(p.sz)} <span class="num">${usd(p.val)}</span> <span class="num">${signedUsd(p.upnl)}</span></li>`).join('')}</ul>${coins.length > 6 ? `<div class="bl-cs">+ ${coins.length - 6} autres positions</div>` : ''}` : '<div class="bl-cs">Aucune position ouverte.</div>'}
       ${last ? `<div class="bl-cs">Dernier mouvement : ${esc(moveText(last))} (${secs(last.t)})</div>` : ''}
-      <button type="button" class="bl-link bl-sm" data-bl="open:${t.id}">Voir le détail</button>
+      <a class="bl-arrow" href="#baleines/t/${t.id}">Voir le détail ›</a>
     </div>`;
   }).join('');
   el.innerHTML = `<div class="bl-coins">${cards}</div>
@@ -361,7 +464,7 @@ function drawMoves() {
   el.innerHTML = `<ul class="bl-moves">${shown.map(m => {
     const t = names.get(m.id);
     const cls = m.kind === 'close' || m.kind === 'cut' ? 'muted' : m.side === 'long' ? 'up' : 'down';
-    return `<li><span class="bl-when">${secs(m.t)}</span><span><button type="button" class="bl-link" data-bl="open:${t.id}">${esc(traderName(t))}</button> <span class="${cls}">${esc(moveText(m))}</span></span></li>`;
+    return `<li data-from="mv-${m.id}-${m.coin}-${m.kind}"><span class="bl-when">${secs(m.t)}</span><span><a href="#baleines/t/${t.id}">${esc(traderName(t))}</a> <span class="${cls}">${esc(moveText(m))}</span></span></li>`;
   }).join('')}</ul>${list.length > 6 ? `<button type="button" class="bl-more" data-bl="moves">${ui.movesAll ? 'Voir moins' : `Voir les ${Math.min(60, list.length)} derniers`}</button>` : ''}`;
 }
 
@@ -370,8 +473,8 @@ function drawPairs(agg = aggregate(current())) {
   if (!el) return;
   const list = agg.coins;
   const shown = ui.pairsAll ? list : list.slice(0, 12);
-  el.innerHTML = `<div class="wrap"><table class="bl-table"><thead><tr><th class="l">Crypto</th><th>Baleines</th><th class="l">Part à l'achat</th><th>Long</th><th>Short</th><th>Levier moyen</th><th>Gain en cours</th></tr></thead><tbody>${
-    shown.map(c => { const p = longPct(c.L, c.S); return `<tr><td class="l mono"><b>${esc(c.coin)}</b></td><td class="num">${c.n}<small class="muted bl-sub">${c.nl} à l'achat · ${c.ns} à la vente</small></td><td class="l"><span class="bl-pm">${meter(p)}<span class="num ${p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</span></span></td><td class="num up">${usd(c.L)}</td><td class="num down">${usd(c.S)}</td><td class="num">${c.lev ? `×${fmt(c.lev, 0)}` : '—'}</td><td class="num">${signedUsd(c.upnl)}</td></tr>`; }).join('')
+  el.innerHTML = `<div class="wrap"><table class="bl-table bl-click"><thead><tr><th class="l">Crypto</th><th>Baleines</th><th class="l">Part à l'achat</th><th>Long</th><th>Short</th><th>Levier moyen</th><th>Gain en cours</th></tr></thead><tbody>${
+    shown.map(c => { const p = longPct(c.L, c.S); return `<tr data-href="#baleines/${encodeURIComponent(c.coin)}" data-from="pair-${esc(c.coin)}"><td class="l mono"><a href="#baleines/${encodeURIComponent(c.coin)}"><b>${esc(c.coin)}</b></a></td><td class="num">${c.n}<small class="muted bl-sub">${c.nl} à l'achat · ${c.ns} à la vente</small></td><td class="l"><span class="bl-pm">${meter(p)}<span class="num ${p >= 55 ? 'up' : p <= 45 ? 'down' : ''}">${pc0(p)}</span></span></td><td class="num up">${usd(c.L)}</td><td class="num down">${usd(c.S)}</td><td class="num">${c.lev ? `×${fmt(c.lev, 0)}` : '—'}</td><td class="num">${signedUsd(c.upnl)}</td></tr>`; }).join('')
   }</tbody></table></div>${list.length > 12 ? `<button type="button" class="bl-more" data-bl="pairs">${ui.pairsAll ? 'Voir moins' : `Voir les ${list.length} cryptos`}</button>` : ''}
   <p class="bl-foot">Long = parie sur la hausse. Short = parie sur la baisse. Levier : ×10 veut dire que le trader engage 10 fois l'argent qu'il a mis de côté pour cette position (gains et pertes 10 fois plus forts).</p>`;
 }
@@ -395,7 +498,7 @@ function traderRow({ t, l, s }) {
   const campTxt = l + s === 0 ? '<span class="muted">Sans position</span>' : `<span class="${net >= 0 ? 'up' : 'down'}">${net >= 0 ? 'Surtout à l\'achat' : 'Surtout à la vente'} · ${usd(Math.abs(net))}</span>`;
   const chips = coins.slice(0, 3).map(([c, p]) => `<span class="bl-chip ${p.sz > 0 ? 'up' : 'down'}">${esc(c)} ${p.sz > 0 ? 'L' : 'S'}</span>`).join('') + (coins.length > 3 ? `<span class="bl-chip">+${coins.length - 3}</span>` : '');
   const moved = t.prevRank && t.prevRank !== t.rank ? `<small class="${t.prevRank > t.rank ? 'up' : 'down'}">${t.prevRank > t.rank ? '▲' : '▼'}</small>` : '';
-  return `<div class="bl-tr${open ? ' open' : ''}">
+  return `<div class="bl-tr${open ? ' open' : ''}" data-from="tr-${t.id}">
     <button type="button" class="bl-th" data-bl="open:${t.id}" aria-expanded="${open}">
       <span class="bl-rank mono">${t.rank}${moved}</span>
       <span class="bl-who"><b>${esc(traderName(t))}</b><small class="mono muted">${shortAddr(t.id)}</small></span>
@@ -424,6 +527,7 @@ function traderCard(t, coins) {
     }</tbody></table></div>` : '<p class="bl-foot">Aucune position ouverte sur les cryptos en ce moment.</p>'}
     <p class="bl-foot">${fav.length ? `Paires favorites (où il passe le plus de temps) : <b>${fav.map(esc).join(', ')}</b>. ` : ''}${t.subs ? `Positions réparties sur ${t.subs + 1} comptes (compte principal et sous-comptes), additionnées ici. ` : ''}${read ? `Relu ${secs(read)}.` : ''}
     <a href="https://app.hyperliquid.xyz/explorer/address/${esc(t.id)}" target="_blank" rel="noopener">Voir le compte sur Hyperliquid ↗</a></p>
+    <a class="bl-more" href="#baleines/t/${t.id}" data-from="tr-${t.id}">Fiche complète : courbe de gain et derniers ordres ›</a>
   </div>`;
 }
 
