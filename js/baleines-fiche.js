@@ -257,7 +257,7 @@ export async function traderFills(t, h) {
   const st = closedStats(orders);
   const shown = h.fillsAll() ? orders.slice(0, 200) : orders.slice(0, 12);
   const when = tm => new Date(tm).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-  box.innerHTML = `${st.n ? `<p class="bl-line">Depuis le ${when(orders.at(-1).t)} : <b>${st.wins} fermeture${st.wins > 1 ? 's' : ''} en gain sur ${st.n}</b> (${fmt((st.wins / st.n) * 100, 0)}\u00a0%), gain réalisé ${h.signedUsd(st.pnl)}, frais payés ${h.usd(st.fees)}.</p>` : ''}
+  box.innerHTML = `${st.n ? `<p class="bl-line">Depuis le ${when(orders.at(-1).t)} : <b>${st.wins} fermeture${st.wins > 1 ? 's' : ''} en gain sur ${st.n}</b> (${fmt((st.wins / st.n) * 100, 0)}\u00a0%), gain réalisé ${h.signedUsd(st.pnl)}, ${st.fees >= 0 ? `frais payés ${h.usd(st.fees)}` : `remises reçues de la plateforme ${h.usd(-st.fees)}`}.</p>` : ''}
     <ul class="bl-moves bl-fills">${shown.map(o => {
       const d = dirText(o.dir);
       return `<li><span class="bl-when">${when(o.t)}</span><span><b class="mono">${esc(o.coin)}</b> <span class="${d.side === 'long' ? 'up' : d.side === 'short' ? 'down' : ''}">${esc(d.text)}</span> · ${h.usd(o.val)} à ${price(o.px)}\u00a0$${o.n > 1 ? ` en moyenne (${o.n} morceaux)` : ''}${o.pnl ? ` · ${h.signedUsd(o.pnl)}` : ''}</span></li>`;
