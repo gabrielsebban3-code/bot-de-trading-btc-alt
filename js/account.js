@@ -9,6 +9,7 @@ import { MAX_ALERTS, checkAlerts, guessDir, normalizeAlerts, parsePrice } from '
 import { ALERTS, alertLimit, delayed, isPremium, setPremium } from './premium.js';
 import { DURATIONS, INVITE_KEY, durationText, inviteLink, inviteState, redeemText, storedInvite } from './invite.js';
 import { skeleton } from './skeleton.js';
+import { leave, pulse } from './motion.js';
 
 const $ = id => document.getElementById(id);
 export const accountsOn = Boolean(SUPABASE.url && SUPABASE.key);
@@ -81,6 +82,7 @@ export function initAccount(assetInfo) {
     if (msg) return;
     watchlist.set([...watchlist.get(), s]);
     $('wl-input').value = '';
+    pulse($('wl-list').querySelector(`.star[data-sym="${s}"]`)?.closest('.row')); // la ligne ajoutée « bat » une fois
   });
   $('account').addEventListener('submit', e => {
     if (e.target.id === 'login-email') sendLink(e);
@@ -93,7 +95,7 @@ export function initAccount(assetInfo) {
   $('alerts').addEventListener('submit', addAlert);
   $('alerts').addEventListener('input', e => { if (e.target.name === 'target' || e.target.name === 'symbol') suggestDir(); });
   $('alerts').addEventListener('click', onAlertAction);
-  $('toast').addEventListener('click', e => { if (e.target.closest('button')) $('toast').hidden = true; });
+  $('toast').addEventListener('click', e => { if (e.target.closest('button')) leave($('toast')); });
   watchlist.subscribe((list, source) => {
     renderWatchlist();
     if (source === 'user') queueSave();
@@ -356,7 +358,7 @@ async function onAction(e) {
   } else if (act === 'invite-copy') {
     const link = e.target.closest('[data-link]').dataset.link;
     if (navigator.share) { try { await navigator.share({ title: 'Invitation Dinexo Premium', url: link }); } catch { /* fermé */ } return; }
-    try { await navigator.clipboard.writeText(link); e.target.textContent = 'Copié ✓'; } catch { prompt('Copie ce lien :', link); }
+    try { await navigator.clipboard.writeText(link); e.target.textContent = 'Copié ✓'; pulse(e.target); } catch { prompt('Copie ce lien :', link); }
   } else if (act === 'invite-stop') {
     if (!confirm('Arrêter ce lien ? Plus personne ne pourra l\'utiliser. Ceux qui l\'ont déjà utilisé gardent Premium.')) return;
     await sb.rpc('stop_premium_invite', { invite: e.target.closest('[data-code]').dataset.code });
@@ -448,6 +450,7 @@ function addAlert(e) {
   f.target.value = '';
   saveAlerts(before);
   renderAlerts();
+  pulse($('alerts').querySelector(`[data-alert="${id}"]`)?.closest('.row')); // l'alerte ajoutée « bat » une fois
   window.dispatchEvent(new Event('dinexo-alerts')); // le ticker va chercher le prix de ce nouvel actif
 }
 
@@ -460,6 +463,7 @@ function onAlertAction(e) {
   alerts = b.dataset.act === 'again' ? alerts.map(a => (a.id === id ? { ...a, hit: null, created: Date.now() } : a)) : alerts.filter(a => a.id !== id);
   saveAlerts(before);
   renderAlerts();
+  if (b.dataset.act === 'again') pulse($('alerts').querySelector(`[data-alert="${id}"]`)?.closest('.row'));
 }
 
 const phrase = a => `${a.symbol} ${a.dir === 'above' ? 'au-dessus de' : 'sous'} ${price(a.price)}`;

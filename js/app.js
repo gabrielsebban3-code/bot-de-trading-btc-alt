@@ -18,11 +18,14 @@ import { onTier } from './premium.js';
 import { inviteFromHash } from './invite.js';
 import { renderAcademie } from './academie.js';
 import { watchFreshness } from './fresh.js';
-import { enablePressedState } from './motion.js';
+import { animateDetails, animateWhenShown, cascadeFirst, closeTo, enablePressedState, openFrom, pulse, swapIcon } from './motion.js';
 
 enablePressedState();
+animateDetails();
+for (const id of ['alert', 'toast', 'stale']) animateWhenShown(document.getElementById(id));
 
 const $ = id => document.getElementById(id);
+const CASCADE = { resume: ['focus', 'macro', 'resume-projects', 'resume-news'], marche: ['marche-top'], projets: ['projects-body'], setups: ['setups-radar', 'setups-grid'], actu: ['news-list'] };
 const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'compte'];
 // Actifs connus du site, par symbole : projets, marchés des setups, setup en jeu. Servent au ticker et à Mon compte.
 const known = { projects: new Map(), assets: new Map(), live: new Map() };
@@ -58,6 +61,8 @@ function route() {
   else if (target === 'setups' && shown === 'paire') $('setups-radar').scrollIntoView({ block: 'center' });
   else window.scrollTo(0, 0);
   shown = target;
+  // Listes de la page : elles entrent en cascade la première fois qu'on les voit.
+  for (const id of CASCADE[target] || []) cascadeFirst($(id));
   // Bouton Connexion en haut à droite : sur mobile, le bloc de connexion est sous la watchlist, on l'amène à l'écran.
   if (target === 'compte' && id === 'connexion') $('account').scrollIntoView({ block: 'center' });
   if (target === 'actu' && id && newsReady) focusNews(decodeURIComponent(id));
@@ -70,19 +75,22 @@ function route() {
   if (target === 'academie') renderAcademie(decodeURIComponent(id || ''));
 }
 
-$('more').addEventListener('click', () => {
-  const open = $('menu').hidden;
-  $('menu').hidden = !open;
+// Menu « Plus » : il sort du bouton et y rentre à la fermeture.
+function setMenu(open) {
   $('more').setAttribute('aria-expanded', String(open));
-});
-document.addEventListener('click', e => { if (!e.target.closest('.more')) $('menu').hidden = true; });
+  if (open) openFrom($('menu'), $('more')); else closeTo($('menu'), $('more'));
+}
+$('more').addEventListener('click', () => setMenu($('menu').hidden));
+document.addEventListener('click', e => { if (!e.target.closest('.more') && !$('menu').hidden) setMenu(false); });
 
 // Étoiles : un clic ajoute ou retire l'actif de la watchlist, sans ouvrir la ligne ou la carte autour.
 document.addEventListener('click', e => {
   const b = e.target.closest('button.star[data-sym]');
   if (!b) return;
   e.preventDefault();
-  watchlist.toggle(b.dataset.sym);
+  // L'étoile change avec un fondu flouté ; quand on ajoute l'actif, elle « bat » une fois pour confirmer.
+  swapIcon(b, () => watchlist.toggle(b.dataset.sym));
+  if (b.getAttribute('aria-pressed') === 'true') pulse(b);
 });
 watchlist.subscribe(list => {
   for (const b of document.querySelectorAll('button.star[data-sym]')) {
@@ -101,7 +109,7 @@ function applyTheme(theme) {
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 $('theme').addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  applyTheme(next);
+  swapIcon($('theme'), () => applyTheme(next));
   try { localStorage.setItem('dinexo-theme', next); } catch { /* stockage indisponible */ }
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 });
