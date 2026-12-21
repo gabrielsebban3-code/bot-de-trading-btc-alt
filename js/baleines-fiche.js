@@ -184,7 +184,7 @@ export function traderHead(t, h) {
     <p class="bl-line">${L + S === 0 ? 'Aucune position ouverte en ce moment.' : `En ce moment : <b class="${p >= 50 ? 'up' : 'down'}">${p >= 50 ? "surtout à l'achat" : 'surtout à la vente'}</b> (${h.pc0(p)} de ses positions à l'achat).`}</p>
     ${L + S ? h.meter(p) : ''}
     <div class="bl-kv">
-      <span>Sur le compte<b>${h.usd(b?.av ?? t.av)}</b></span>
+      <span>Sur le compte<b>${h.usd(b?.av > 0 ? b.av : t.av)}</b></span>
       <span>Gain 24 h<b>${h.signedUsd(t.d)}</b></span>
       <span>Gain 7 jours<b>${h.signedUsd(t.w)}</b></span>
       <span>Gain depuis le début<b>${h.signedUsd(t.at)}</b></span>
@@ -249,17 +249,19 @@ export async function traderFills(t, h) {
   }
   if ($('bl-d-fills') !== box) return;
   const orders = fillOrders(lists.flat());
-  if (!orders.length) { box.innerHTML = '<div class="empty">Aucun ordre sur les cryptos ces 7 derniers jours.</div>'; return; }
+  const others = lists.flat().filter(f => /[:/@]/.test(String(f?.coin || ''))).length;
+  const otherTxt = others ? ` ${others} autre${others > 1 ? 's' : ''} exécution${others > 1 ? 's' : ''} sur des marchés qu'on ne suit pas ici (actions, or, achats au comptant).` : '';
+  if (!orders.length) { box.innerHTML = `<div class="empty">Aucun ordre sur les cryptos ces 7 derniers jours.${otherTxt}</div>`; return; }
   const st = closedStats(orders);
   const shown = h.fillsAll() ? orders.slice(0, 200) : orders.slice(0, 12);
   const when = tm => new Date(tm).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-  box.innerHTML = `${st.n ? `<p class="bl-line">Sur 7 jours : <b>${st.wins} fermeture${st.wins > 1 ? 's' : ''} en gain sur ${st.n}</b> (${fmt((st.wins / st.n) * 100, 0)}\u00a0%), gain réalisé ${h.signedUsd(st.pnl)}, frais payés ${h.usd(st.fees)}.</p>` : ''}
+  box.innerHTML = `${st.n ? `<p class="bl-line">Depuis le ${when(orders.at(-1).t)} : <b>${st.wins} fermeture${st.wins > 1 ? 's' : ''} en gain sur ${st.n}</b> (${fmt((st.wins / st.n) * 100, 0)}\u00a0%), gain réalisé ${h.signedUsd(st.pnl)}, frais payés ${h.usd(st.fees)}.</p>` : ''}
     <ul class="bl-moves bl-fills">${shown.map(o => {
       const d = dirText(o.dir);
       return `<li><span class="bl-when">${when(o.t)}</span><span><b class="mono">${esc(o.coin)}</b> <span class="${d.side === 'long' ? 'up' : d.side === 'short' ? 'down' : ''}">${esc(d.text)}</span> · ${h.usd(o.val)} à ${price(o.px)}\u00a0$${o.pnl ? ` · ${h.signedUsd(o.pnl)}` : ''}</span></li>`;
     }).join('')}</ul>
     ${orders.length > 12 ? `<button type="button" class="bl-more" data-bl="fills">${h.fillsAll() ? 'Voir moins' : `Voir les ${Math.min(200, orders.length)} ordres`}</button>` : ''}
-    <p class="bl-foot">Un ordre peut être exécuté en plusieurs morceaux : ils sont regroupés ici. Le gain affiché est celui de la partie fermée.</p>`;
+    <p class="bl-foot">Un ordre peut être exécuté en plusieurs morceaux : ils sont regroupés ici. Le gain affiché est celui de la partie fermée.${lists.some(l => l.length >= 2000) ? ` Hyperliquid ne donne que les 2 000 dernières exécutions par compte : ici depuis le ${when(orders.at(-1).t)}.` : ''}${otherTxt}</p>`;
 }
 
 // ---------- Commun ----------
