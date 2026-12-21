@@ -5,6 +5,7 @@ import { esc, money, pct, price } from './format.js';
 import { PERIODS, coins, squarify, summary, tileColor, tileInk } from './treemap.js';
 import { star, watchlist } from './watchlist.js';
 import { skeleton } from './skeleton.js';
+import { closeTo, openFrom } from './motion.js';
 
 const URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&price_change_percentage=1h,24h,7d';
 const EVERY = 120_000;
@@ -116,6 +117,7 @@ function render() {
 function info(list) {
   const c = list.find(x => x.id === state.picked);
   const el = $('heatmap-info');
+  const opening = el.hidden && c;
   el.hidden = !c;
   if (!c) return;
   const links = [
@@ -128,6 +130,8 @@ function info(list) {
     <div class="lv"><span><i>Prix</i>${price(c.price)} $</span><span><i>1 h</i>${pct(c.change['1h'], false)}</span><span><i>24 h</i>${pct(c.change['24h'], false)}</span><span><i>7 j</i>${pct(c.change['7d'], false)}</span></div>
     <div class="lv"><span><i>Market cap</i>${money(c.mcap)}</span><span><i>Volume 24 h</i>${money(c.volume)}</span><span></span><span></span></div>
     <div class="links">${links}</div>`;
+  // La fiche grandit depuis la case touchée (règle « agrandir au lieu de remplacer »).
+  if (opening) openFrom(el, document.querySelector(`#heatmap .tile[data-id="${CSS.escape(c.id)}"]`));
 }
 
 function age() {
@@ -161,7 +165,11 @@ document.addEventListener('click', e => {
     render();
     return;
   }
-  if (e.target.closest('#heatmap-info .x')) { state.picked = null; render(); return; }
+  if (e.target.closest('#heatmap-info .x')) {
+    const tile = document.querySelector(`#heatmap .tile[data-id="${CSS.escape(state.picked || '')}"]`);
+    closeTo($('heatmap-info'), tile).then(() => { state.picked = null; render(); });
+    return;
+  }
   const t = e.target.closest('[data-id]');
   if (t) {
     state.picked = state.picked === t.dataset.id && t.classList.contains('tile') ? null : t.dataset.id;

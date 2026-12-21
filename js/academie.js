@@ -4,6 +4,7 @@
 // Le contenu (≈ 370 Ko) n'est chargé qu'à la première ouverture de l'onglet. La progression reste sur l'appareil.
 import { esc } from './format.js';
 import { skeleton } from './skeleton.js';
+import { pulse } from './motion.js';
 
 const KEY = 'dinexo-academie';
 const EXAM_N = 30;
@@ -103,6 +104,7 @@ function renderLesson(root, key) {
     save();
     e.currentTarget.className = 'ac-btn' + (done[id] ? ' ok' : '');
     e.currentTarget.textContent = done[id] ? '✓ Leçon lue' : 'Marquer comme lue';
+    if (done[id]) pulse(e.currentTarget);
   });
   $('ac-next').addEventListener('click', () => { if (!done[id]) { done[id] = true; save(); } });
   if (root.querySelector('#c-cap')) setupCalc();

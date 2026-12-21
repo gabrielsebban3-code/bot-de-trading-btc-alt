@@ -1461,10 +1461,30 @@ function renderResult() {
   for (const input of page.querySelectorAll('[data-buy]')) input.classList.toggle('bad', input.value.trim() !== '' && num(input.value) == null);
 }
 
+// Choix des outils (loi de Hick : peu de choix à la fois). D'abord 3 catégories ; un clic ouvre l'outil conseillé,
+// le premier de la catégorie. Puis les outils de cette catégorie seulement, 6 au plus, les autres derrière « Plus ».
+const SHOWN_TOOLS = 6;
+let moreTools = false;
+function toolChips(t) {
+  const list = TOOLS.filter(x => x.cat === t.cat);
+  const idx = list.findIndex(x => x.id === t.id);
+  const cut = moreTools || list.length <= SHOWN_TOOLS + 1 || idx >= SHOWN_TOOLS ? list.length : SHOWN_TOOLS;
+  const chip = x => `<a class="chip" href="#outils/${x.id}"${x.id === t.id ? ' aria-current="page"' : ''}>${x.name}</a>`;
+  return list.slice(0, cut).map(chip).join('')
+    + (cut < list.length ? `<button type="button" class="chip" id="t-more-tools" aria-expanded="false">Plus (${list.length - cut})</button>` : '');
+}
+function renderTabs(t) {
+  const first = c => TOOLS.find(x => x.cat === c).id;
+  $('outils-tabs').innerHTML = `<div class="t-cat"><span class="lb">Catégorie</span><div class="t-chips">${
+    CATS.map(([c, label]) => `<a class="chip" href="#outils/${first(c)}"${c === t.cat ? ' aria-current="true"' : ''}>${label}</a>`).join('')}</div></div>
+    <div class="t-cat"><span class="lb">Outil</span><div class="t-chips">${toolChips(t)}</div></div>`;
+}
+
 function render() {
   const t = tool();
-  $('outils-tabs').innerHTML = CATS.map(([c, label]) => `<div class="t-cat"><span class="lb">${label}</span><div class="t-chips">${
-    TOOLS.filter(x => x.cat === c).map(x => `<a class="chip" href="#outils/${x.id}"${x.id === t.id ? ' aria-current="page"' : ''}>${x.name}</a>`).join('')}</div></div>`).join('');
+  if (t.cat !== render.cat) moreTools = false;
+  render.cat = t.cat;
+  renderTabs(t);
   const fields = t.fields();
   $('outil').innerHTML = `<div class="box t-form"><h2>${t.name}</h2>${t.mode ? modes(t.mode) : ''}<p class="txt">${nb(t.intro())}</p>
     ${fields.length ? `<form class="t-fields" onsubmit="return false">${fields.map(field).join('')}</form>` : ''}
@@ -1506,6 +1526,11 @@ page.addEventListener('input', e => {
   renderResult();
 });
 page.addEventListener('click', e => {
+  if (e.target.closest('#t-more-tools')) {
+    moreTools = true;
+    renderTabs(tool());
+    return;
+  }
   const tab = e.target.closest('button[data-view]');
   if (tab) {
     view = tab.dataset.view;

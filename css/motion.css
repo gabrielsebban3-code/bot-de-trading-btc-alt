@@ -35,6 +35,8 @@
   --pop-from: .9;        /* taille de départ d'un menu ou d'un panneau qui apparaît */
   --icon-out-scale: .6;  /* icône qui s'en va */
   --icon-blur: 4px;      /* flou de l'icône qui s'en va */
+  --hover-lift: -2px;    /* élément cliquable qui se soulève sous la souris (ordinateur) */
+  --hover-slide: 3px;    /* ligne de menu qui glisse sous la souris */
 
   /* Zones de toucher (loi de Fitts) */
   --tap-min: 44px;       /* zone cliquable minimum avec une souris */
@@ -51,7 +53,7 @@
 
 /* « Réduire les animations » activé sur l'appareil : plus aucun mouvement, seulement des fondus courts. */
 @media (prefers-reduced-motion: reduce) { :root {
-  --press-scale: 1; --pulse-scale: 1; --pop-from: 1; --icon-out-scale: 1; --icon-blur: 0px;
+  --press-scale: 1; --pulse-scale: 1; --hover-lift: 0px; --hover-slide: 0px; --pop-from: 1; --icon-out-scale: 1; --icon-blur: 0px;
   --ease-elastic: ease-out; --ease-spring: ease-out;
   --stagger: 0ms; --dur-reveal: 180ms; --dur-rich: 180ms; --dur-spring: 180ms;
 } }

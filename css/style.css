@@ -84,8 +84,9 @@ nav a.on, nav button.on { color: var(--fg); background: var(--panel2); }
 .stale .t { flex: 0 1 760px; min-width: 0; }
 .stale button { flex: none; font: 600 12px var(--sans); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--mid); background: var(--mid); color: #1a0f00; cursor: pointer; }
 /* Bouton Connexion / Mon compte, en haut à droite */
-.me { display: flex; align-items: center; gap: 8px; font: 600 13px var(--sans); white-space: nowrap; padding: 7px 16px; border-radius: 999px; background: var(--accent); color: #1a0f00; border: 1px solid var(--accent); }
-.me:hover { text-decoration: none; filter: brightness(1.1); }
+/* En contour : l'orange plein est réservé à l'action principale de chaque page (un seul point focal par écran). */
+.me { display: flex; align-items: center; gap: 8px; font: 600 13px var(--sans); white-space: nowrap; padding: 7px 16px; border-radius: 999px; background: transparent; color: var(--accent-ink); border: 1px solid var(--accent); }
+.me:hover { text-decoration: none; background: var(--accent-soft); }
 /* Bouton soleil / lune : passe du thème sombre au thème clair. */
 .theme { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--fg2); cursor: pointer; padding: 0; }
 .theme:hover { color: var(--fg); border-color: var(--fg2); }
@@ -198,7 +199,7 @@ a.card:hover { border-color: var(--line2); transform: translateY(-1px); text-dec
 .tools { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-bottom: 10px; align-items: center; }
 .chip { font: 500 12px var(--sans); border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
 .chip:hover { color: var(--fg); }
-.chip[aria-pressed="true"], .chip[aria-current="page"] { color: var(--fg); border-color: var(--accent); background: var(--accent-soft); }
+.chip[aria-pressed="true"], .chip[aria-current="page"], .chip[aria-current="true"] { color: var(--fg); border-color: var(--accent); background: var(--accent-soft); }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .tools label { font-size: 12px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
 select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 12px var(--sans); }
@@ -1131,10 +1132,8 @@ body.jb-locked { overflow: hidden; }
 .mc-layers { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .key.k-vol { background: var(--muted); } .key.k-funding, .key.k-oi, .key.k-fng, .key.k-stables { background: var(--fg2); }
 .mc-status { margin: 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.mc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); flex: none; animation: mc-pulse 2s infinite; }
+.mc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); flex: none; } /* fixe : le bandeau des prix est déjà la seule animation continue */
 .mc-dot.off { background: var(--muted); animation: none; }
-@keyframes mc-pulse { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .mc-dot { animation: none; } }
 .mc-read { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); min-height: 52px; align-content: flex-start; }
 .mc-read b { color: var(--fg); font-weight: 500; width: 100%; }
 .mc-read i { font-style: normal; font-family: var(--mono); color: var(--fg); }
@@ -1160,10 +1159,19 @@ body.jb-locked { overflow: hidden; }
    --------------------------------------------------------------------------------------------------------------- */
 html { -webkit-tap-highlight-color: transparent; }
 /* Un bouton s'enfonce légèrement dès que le doigt ou la souris appuie (avant même de relâcher). */
-:where(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a) {
+:where(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, a.row, button.row, .ac-mod li a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a) {
   transition-property: transform, background-color, border-color, color, filter, opacity;
   transition-duration: var(--dur-instant);
   transition-timing-function: var(--ease-out);
+}
+/* Avec une souris : la main apparaît sur tout ce qui se clique, et l'élément se soulève un peu (ou glisse, dans un menu).
+   Pas sur téléphone, où le survol n'existe pas et resterait « collé » après le toucher. */
+@media (hover: hover) and (pointer: fine) {
+  :is(a[href], button:not(:disabled), summary, select, label:has(> input), [role="button"]) { cursor: pointer; }
+  :is(.btn, .chip, .me, .buy, .more-btn, .theme, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro button:not(.intro-more), .links a, nav > a, nav > .more > button, .stale button, a.card, .macro > a):not(:disabled):hover {
+    transform: translateY(var(--hover-lift));
+  }
+  :is(.menu a, a.row, button.row, .ac-mod li a):hover { transform: translateX(var(--hover-slide)); }
 }
 :is(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a):not(:disabled):active {
   transform: scale(var(--press-scale));
@@ -1212,7 +1220,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .skel { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .sk-shapes { display: flex; flex-direction: column; gap: 10px; }
 .skel-cards .sk-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.sk-shapes i { display: block; height: 12px; border-radius: 6px; background: var(--panel2); animation: sk-breathe 1.4s var(--ease-in-out) infinite; }
+.sk-shapes i { display: block; height: 12px; border-radius: 6px; background: var(--panel2); } /* fixes : une seule animation continue par écran */
 .sk-shapes i.sk-short { width: 55%; }
 .sk-shapes i.sk-card { height: 90px; border-radius: var(--r); }
 .sk-shapes i.sk-chart { height: 220px; border-radius: 8px; }
@@ -1220,6 +1228,15 @@ html { -webkit-tap-highlight-color: transparent; }
 .heatmap .skel .sk-chart { height: auto; flex: 1; }
 .heatmap .skel .sk-shapes { flex: 1; }
 .sk-late { font-size: 13px; color: var(--muted); text-align: center; opacity: 0; animation: sk-late 1ms 1s forwards; }
-@keyframes sk-breathe { 50% { opacity: .45; } }
 @keyframes sk-late { to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sk-shapes i { animation: none; } }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Animations (règles 1 à 7). Les mouvements eux-mêmes sont dans js/motion.js ; durées et courbes dans css/motion.css.
+   --------------------------------------------------------------------------------------------------------------- */
+/* Règle 1 : anneau de la pulsation de confirmation, posé par-dessus l'élément touché. */
+.pulse-ring { position: fixed; z-index: 40; pointer-events: none; border: 2px solid var(--accent); box-sizing: border-box; }
+/* Règle 5 : barres qui se dévoilent comme un rideau (fiche projet, Fourchette probable), pas un simple fondu. */
+.bar-row i::after, .f-band { animation: reveal var(--dur-reveal) var(--ease-out) both; }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bar-row i::after, .f-band { animation-name: fade-in; } }

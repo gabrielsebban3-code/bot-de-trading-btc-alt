@@ -1,6 +1,7 @@
 // Onglet Actu : fil des news classées, bandeau critique, news liées aux setups et aux projets, colonne du Résumé.
 import { ago, esc, safeUrl } from './format.js';
 import { touches, watchlist } from './watchlist.js';
+import { leave } from './motion.js';
 
 const HOUR = 3600_000;
 const LEVEL = { critical: 3, medium: 2, low: 1 };
@@ -118,7 +119,7 @@ function renderBanner() {
   el.querySelector('a').href = `#actu/${encodeURIComponent(crit.id)}`;
   el.querySelector('.t').textContent = crit.title || crit.titleEn;
   el.querySelector('.when').textContent = ago(new Date(crit.time).toISOString());
-  el.querySelector('button').onclick = () => { store.set('dinexo-alert-closed', crit.id); el.hidden = true; };
+  el.querySelector('button').onclick = () => { store.set('dinexo-alert-closed', crit.id); leave(el); };
   el.hidden = false;
 }
 
