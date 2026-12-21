@@ -1159,10 +1159,19 @@ body.jb-locked { overflow: hidden; }
    --------------------------------------------------------------------------------------------------------------- */
 html { -webkit-tap-highlight-color: transparent; }
 /* Un bouton s'enfonce légèrement dès que le doigt ou la souris appuie (avant même de relâcher). */
-:where(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a) {
+:where(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, a.row, button.row, .ac-mod li a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a) {
   transition-property: transform, background-color, border-color, color, filter, opacity;
   transition-duration: var(--dur-instant);
   transition-timing-function: var(--ease-out);
+}
+/* Avec une souris : la main apparaît sur tout ce qui se clique, et l'élément se soulève un peu (ou glisse, dans un menu).
+   Pas sur téléphone, où le survol n'existe pas et resterait « collé » après le toucher. */
+@media (hover: hover) and (pointer: fine) {
+  :is(a[href], button:not(:disabled), summary, select, label:has(> input), [role="button"]) { cursor: pointer; }
+  :is(.btn, .chip, .me, .buy, .more-btn, .theme, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro button:not(.intro-more), .links a, nav > a, nav > .more > button, .stale button, a.card, .macro > a):not(:disabled):hover {
+    transform: translateY(var(--hover-lift));
+  }
+  :is(.menu a, a.row, button.row, .ac-mod li a):hover { transform: translateX(var(--hover-slide)); }
 }
 :is(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a):not(:disabled):active {
   transform: scale(var(--press-scale));
