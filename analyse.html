@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Page privée : liée nulle part, jamais publiée (deploy.yml ne la copie pas), données dans data/ ignoré par git. -->
+  <meta name="robots" content="noindex,nofollow">
+  <title>Analyse · Dinexo</title>
+  <meta name="theme-color" content="#0c0d10">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('dinexo-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch { /* stockage indisponible */ }</script>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/motion.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/analyse.css">
+</head>
+<body class="seo">
+  <a class="skip" href="#contenu">Aller au contenu</a>
+  <header><div class="bar"><a class="logo" href="index.html#resume">Dinexo</a><span class="an-prive">Page privée</span></div></header>
+  <main id="contenu" tabindex="-1" class="an">
+    <h1>Analyse de marché</h1>
+    <p class="an-meta" id="meta">Chargement…</p>
+    <p class="an-avert" role="note"><span class="ico" aria-hidden="true">!</span>Aide à la recherche, pas un conseil. Une part des lignes finira en perte.</p>
+
+    <section aria-labelledby="t-frise" class="an-bloc">
+      <h2 id="t-frise" class="sr-only">Avancement</h2>
+      <ol class="an-frise" id="frise"></ol>
+    </section>
+
+    <nav class="an-sommaire" aria-label="Sections de l'analyse" id="sommaire"></nav>
+
+    <div id="sections"></div>
+  </main>
+  <!-- Données écrites par scripts/publier-analyse.mjs (copie en .js de data/analyse.json, lisible en double-clic). -->
+  <script src="data/analyse.js" onerror="window.ANALYSE = null"></script>
+  <script src="js/analyse-lib.js"></script>
+  <script src="js/analyse.js"></script>
+</body>
+</html>
