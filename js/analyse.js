@@ -65,7 +65,8 @@
         try { court = new URL(v).hostname.replace(/^www\./, ''); } catch { /* adresse illisible : affichée telle quelle */ }
         return `<td class="l an-lien">${L.lien(h(v), h(court))}</td>`;
       }
-      return `<td class="l${k === 0 ? ' an-1' : ''}">${h(v)}</td>`;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(v) ? ' an-date' : '';
+      return `<td class="l${k === 0 ? ' an-1' : ''}${date}">${h(v)}</td>`;
     };
     return `<div class="wrap"><table class="an-csv" data-csv="${nom}"><thead><tr>${cols.map((c, k) =>
       `<th class="l" scope="col"><button type="button" class="sort" data-k="${k}">${h(c)} <span class="arr" aria-hidden="true"></span></button></th>`).join('')}</tr></thead>`

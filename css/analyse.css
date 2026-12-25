@@ -75,3 +75,4 @@
 .an-csv tbody tr { transition: background-color var(--dur-instant) var(--ease-out); }
 @media (hover: hover) { .an-csv tbody tr:hover { background: var(--panel2); } }
 .an-vide { color: var(--muted); font-size: 14px; padding: 16px; border: 1px dashed var(--line2); border-radius: var(--r); }
+.an-csv td.an-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
