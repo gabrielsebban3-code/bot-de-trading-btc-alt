@@ -21,6 +21,32 @@
     <p class="an-meta" id="meta">Chargement…</p>
     <p class="an-avert" role="note"><span class="ico" aria-hidden="true">!</span>Aide à la recherche, pas un conseil. Une part des lignes finira en perte.</p>
 
+    <!-- Pilotage : visible seulement dans l'appli locale (Analyse.bat). -->
+    <section class="an-pilote an-bloc" id="pilote" aria-labelledby="pilote-titre" aria-live="polite" hidden>
+      <div class="an-pilote-hd">
+        <span class="an-charge" id="pilote-charge" aria-hidden="true" hidden></span>
+        <div>
+          <h2 id="pilote-titre">Chargement…</h2>
+          <p id="pilote-texte"></p>
+        </div>
+      </div>
+      <p class="an-ailleurs" id="pilote-ailleurs" hidden>Les fichiers d'analyse viennent d'être modifiés : une analyse tourne peut-être déjà dans Claude Code. Attends qu'elle finisse avant d'en lancer une ici.</p>
+      <div class="an-repondre" id="repondre" hidden>
+        <label for="reponse">Ta réponse (laisse vide pour dire simplement « d'accord, continue ») :</label>
+        <textarea id="reponse" rows="2" maxlength="4000" placeholder="D'accord, continue."></textarea>
+        <button type="button" class="an-gros" id="btn-continuer">Continuer</button>
+      </div>
+      <div class="an-boutons">
+        <button type="button" class="an-gros" id="btn-lancer">Lancer l'analyse</button>
+        <button type="button" class="btn" id="btn-reprendre" hidden>Reprendre l'analyse en cours</button>
+        <button type="button" class="btn" id="btn-arreter" hidden>Arrêter</button>
+      </div>
+      <details class="an-activite" id="activite-bloc" hidden>
+        <summary>Ce que fait l'analyse en ce moment</summary>
+        <ol id="activite"></ol>
+      </details>
+    </section>
+
     <section aria-labelledby="t-frise" class="an-bloc">
       <h2 id="t-frise" class="sr-only">Avancement</h2>
       <ol class="an-frise" id="frise"></ol>

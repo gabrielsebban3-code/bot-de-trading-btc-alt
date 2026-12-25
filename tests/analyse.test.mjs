@@ -69,3 +69,19 @@ test('couleurs des statuts et tri', () => {
   assert.ok(comparer('2,75 %', '10 %') < 0);
   assert.ok(comparer('2026-12-09', '2026-12-17') < 0);
 });
+
+test('appli : messages de lancement.md et ligne EN ATTENTE', async () => {
+  const { messagesLancement, lireAttente } = await import('../scripts/analyse-app.mjs');
+  const m = messagesLancement('# LANCEMENT\n\n## Nouvelle analyse (message à coller)\nFais A.\nPuis B.\n\n## Reprise après un arrêt (limite)\nReprends.\n\n## Après chaque analyse\nX');
+  assert.equal(m.nouvelle, 'Fais A.\nPuis B.');
+  assert.equal(m.reprise, 'Reprends.');
+  assert.equal(lireAttente('Voilà.\n\n**EN ATTENTE : valide les thèmes.**'), 'valide les thèmes.');
+  assert.equal(lireAttente('Rien à signaler.'), null);
+});
+
+test('petit rapport : section résumé et colonnes courtes', () => {
+  const { section, colonnesCourtes } = globalThis.AnalyseLib;
+  assert.equal(section('# R\n## 1. Résumé\n- a\n### détail\n- b\n## 2. Contrôle\n- c', 'résumé'), '- a\n### détail\n- b');
+  assert.equal(section('# R\n## Autre', 'résumé'), null);
+  assert.deepEqual(colonnesCourtes(['ticker', 'société', 'capitalisation', 'conviction']), [0, 1, 3]);
+});

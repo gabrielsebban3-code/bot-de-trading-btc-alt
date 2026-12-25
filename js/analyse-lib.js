@@ -133,5 +133,28 @@ function comparer(a, b) {
   return String(a ?? '').localeCompare(String(b ?? ''), 'fr', { sensitivity: 'base', numeric: true });
 }
 
-racine.AnalyseLib = { echapper, sansAccents, lien, enLigne, markdown, classeStatut, valeurTri, comparer };
+// Une section d'un Markdown, d'après un mot de son titre (« résumé ») : du titre jusqu'au titre suivant de même niveau ou plus haut.
+function section(texte, mot) {
+  const lignes = String(texte ?? '').split(/\r?\n/);
+  const m = sansAccents(mot);
+  const debut = lignes.findIndex(l => /^\s*#{1,6}\s/.test(l) && sansAccents(l.replace(/^\s*#+\s*/, '')).replace(/^[(\d.)\s]+/, '').includes(m));
+  if (debut < 0) return null;
+  const niveau = lignes[debut].match(/^\s*(#+)/)[1].length;
+  let fin = lignes.length;
+  for (let i = debut + 1; i < lignes.length; i++) {
+    const t = lignes[i].match(/^\s*(#+)\s/);
+    if (t && t[1].length <= niveau) { fin = i; break; }
+  }
+  return lignes.slice(debut + 1, fin).join('\n').trim() || null;
+}
+
+// Colonnes du petit rapport dans actions.csv (les autres restent dans le tableau complet).
+const COLONNES_COURTES = ['ticker', 'societe', 'secteur', 'taille de position', 'conviction', 'catalyseur', 'invalidation', 'trade republic'];
+function colonnesCourtes(colonnes) {
+  const n = colonnes.map(sansAccents);
+  const k = COLONNES_COURTES.map(c => n.findIndex(x => x.startsWith(c))).filter(i => i >= 0);
+  return k.length >= 2 ? k : colonnes.map((_, i) => i);
+}
+
+racine.AnalyseLib = { echapper, sansAccents, lien, enLigne, markdown, classeStatut, valeurTri, comparer, section, colonnesCourtes };
 })(typeof window !== 'undefined' ? window : globalThis);

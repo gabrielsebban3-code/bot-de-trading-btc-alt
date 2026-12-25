@@ -76,3 +76,38 @@
 @media (hover: hover) { .an-csv tbody tr:hover { background: var(--panel2); } }
 .an-vide { color: var(--muted); font-size: 14px; padding: 16px; border: 1px dashed var(--line2); border-radius: var(--r); }
 .an-csv td.an-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Pilotage de l'appli locale : un seul gros bouton, l'état en clair, la réponse quand l'analyse attend. */
+.an-pilote { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r); padding: 20px; margin: 0 0 20px; display: flex; flex-direction: column; gap: 14px; }
+.an-pilote[data-etape="attente"] { border-color: var(--mid); background: var(--mid-soft); }
+.an-pilote[data-etape="termine"] { border-color: var(--up); }
+.an-pilote[data-etape="erreur"], .an-pilote[data-etape="interrompu"] { border-color: var(--down); }
+.an-pilote-hd { display: flex; gap: 14px; align-items: center; }
+.an-pilote h2 { font-size: 18px; margin: 0 0 4px; }
+.an-pilote p { margin: 0; color: var(--fg2); font-size: 14px; }
+.an-boutons { display: flex; flex-wrap: wrap; gap: var(--tap-gap); align-items: center; }
+.an-boutons .btn { min-height: var(--tap-min); }
+.an-gros { font: 600 17px var(--sans); color: #1a0f00; background: var(--accent); border: 0; border-radius: 12px; padding: 0 28px; min-height: 56px; cursor: pointer;
+  transition: transform var(--dur-instant) var(--ease-out), filter var(--dur-fast) var(--ease-out); }
+.an-gros:active { transform: scale(var(--press-scale)); }
+.an-gros:disabled { opacity: .6; cursor: progress; }
+.an-gros:focus-visible, .an-boutons .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) { .an-gros:hover { filter: brightness(1.08); transform: translateY(var(--hover-lift)); } }
+.an-gros[hidden], .an-boutons .btn[hidden] { display: none; }
+.an-charge { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: an-tourne 900ms linear infinite; }
+.an-charge[hidden] { display: none; }
+@keyframes an-tourne { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .an-charge { animation-duration: 2.4s; } }
+.an-ailleurs { color: var(--mid) !important; font-weight: 500; }
+.an-repondre { display: flex; flex-direction: column; gap: 8px; }
+.an-repondre[hidden] { display: none; }
+.an-repondre label { font-size: 13px; color: var(--fg2); }
+.an-repondre textarea { font: 14px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 10px; resize: vertical; }
+.an-repondre .an-gros { align-self: flex-start; }
+.an-activite summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: var(--tap-min); display: flex; align-items: center; }
+.an-activite ol { list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--fg2); max-height: 260px; overflow-y: auto; }
+.an-activite li { padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.an-activite time { font: 11px var(--mono); color: var(--muted); margin-right: 6px; }
+.an-resume { border-left: 3px solid var(--accent); padding-left: 14px; margin-bottom: 8px; }
+.an-sous { font-size: 15px; margin: 18px 0 8px; }
+.an-rappel { font-size: 13px; color: var(--muted); margin-top: 10px; }
