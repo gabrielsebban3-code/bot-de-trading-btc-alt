@@ -17,6 +17,7 @@ import { renderScanner } from './scanner.js';
 import { onTier } from './premium.js';
 import { inviteFromHash } from './invite.js';
 import { renderAcademie } from './academie.js';
+import { renderBourse } from './bourse.js';
 import { watchFreshness } from './fresh.js';
 import { animateDetails, animateWhenShown, cascadeFirst, closeTo, enablePressedState, openFrom, pulse, swapIcon } from './motion.js';
 
@@ -26,7 +27,7 @@ for (const id of ['alert', 'toast', 'stale']) animateWhenShown(document.getEleme
 
 const $ = id => document.getElementById(id);
 const CASCADE = { resume: ['focus', 'macro', 'resume-projects', 'resume-news'], marche: ['marche-top'], projets: ['projects-body'], setups: ['setups-radar', 'setups-grid'], actu: ['news-list'] };
-const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'compte'];
+const PAGES = ['resume', 'marche', 'projets', 'setups', 'actu', 'heatmap', 'outils', 'historique', 'scanner', 'impots', 'premium', 'academie', 'compte', 'bourse'];
 // Actifs connus du site, par symbole : projets, marchés des setups, setup en jeu. Servent au ticker et à Mon compte.
 const known = { projects: new Map(), assets: new Map(), live: new Map() };
 const quotes = new Map(); // derniers prix OKX du ticker
@@ -72,6 +73,7 @@ function route() {
   const code = inviteFromHash(location.hash);
   if (code) { history.replaceState(null, '', `${location.pathname}#premium`); takeInvite(code); }
   if (target === 'scanner') renderScanner();
+  if (target === 'bourse') renderBourse();
   if (target === 'academie') renderAcademie(decodeURIComponent(id || ''));
 }
 

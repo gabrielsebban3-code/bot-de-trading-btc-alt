@@ -1171,7 +1171,7 @@ html { -webkit-tap-highlight-color: transparent; }
   :is(.btn, .chip, .me, .buy, .more-btn, .theme, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro button:not(.intro-more), .links a, nav > a, nav > .more > button, .stale button, a.card, .macro > a):not(:disabled):hover {
     transform: translateY(var(--hover-lift));
   }
-  :is(.menu a, a.row, button.row, .ac-mod li a):hover { transform: translateX(var(--hover-slide)); }
+  :is(.menu a, a.row, button.row, .ac-mod li a, .bs-item > summary):hover { transform: translateX(var(--hover-slide)); }
 }
 :is(.btn, .chip, .me, .buy, .more-btn, .theme, .star, .t-del, .jb-ico, .ac-btn, .ac-opt, .intro-more, .intro button:not(.intro-more), .links a, nav a, nav > .more > button, .menu a, .stale button, .alert button, .toast button, .hm-info .x, a.card, .macro > a):not(:disabled):active {
   transform: scale(var(--press-scale));
@@ -1240,3 +1240,32 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .bar-row i::after, .f-band { animation-name: fade-in; } }
+
+/* Page privée « Mon analyse d'actions » (#bourse). */
+#bourse { display: flex; flex-direction: column; gap: 12px; }
+.bs-import .links { padding-top: 14px; }
+.bs-warn { margin: 0; padding: 0 14px 14px 32px; font-size: 13px; color: var(--mid); }
+.bs-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bs-pick select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 14px var(--sans); min-height: 44px; }
+.bs-pick .btn.danger, .bs-ask { margin-left: auto; }
+.bs-ask { color: var(--fg); }
+.bs-ask + .btn + .btn.danger { margin-left: 0; }
+.bs-sum { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
+.bs-sum .txt { padding-top: 14px !important; display: flex; flex-direction: column; gap: 4px; }
+.bs-big { font-size: 20px; color: var(--fg); }
+.bs-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 12px; }
+.bs-item { border-top: 1px solid var(--line); animation: bs-in var(--dur-normal) var(--ease-spring) both; }
+.bs-item:nth-child(2) { animation-delay: var(--stagger); } .bs-item:nth-child(3) { animation-delay: calc(2 * var(--stagger)); }
+.bs-item:nth-child(4) { animation-delay: calc(3 * var(--stagger)); } .bs-item:nth-child(n+5) { animation-delay: calc(4 * var(--stagger)); }
+@keyframes bs-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.bs-item > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; min-height: 48px; box-sizing: border-box; transition: transform var(--dur-instant) var(--ease-out); }
+.bs-t { font-weight: 500; }
+.bs-d { flex: 1; font-size: 12px; min-width: 120px; }
+.bs-dl { display: grid; grid-template-columns: minmax(110px, 200px) 1fr; gap: 6px 12px; margin: 0; padding: 0 14px 14px; font-size: 13px; }
+.bs-dl dt { color: var(--muted); }
+.bs-dl dd { margin: 0; color: var(--fg2); overflow-wrap: anywhere; font: 13px/1.45 var(--sans); text-align: left; }
+.bs-dl dt { font: 12px/1.45 var(--sans); text-align: left; }
+.bs-foot { font-size: 12px; margin: 0; }
+.bs-lock a { text-decoration: underline; }
+@media (max-width: 700px) { .bs-sum { grid-template-columns: 1fr; } .bs-dl { grid-template-columns: 1fr; } .bs-dl dd { margin-bottom: 6px; } }
+@media (prefers-reduced-motion: reduce) { .bs-item { animation-name: fade-in; } }
