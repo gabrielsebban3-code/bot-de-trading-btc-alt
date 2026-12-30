@@ -1247,7 +1247,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .bs-warn { margin: 0; padding: 0 14px 14px 32px; font-size: 13px; color: var(--mid); }
 .bs-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .bs-pick select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 14px var(--sans); min-height: 44px; }
-.bs-pick .btn.danger { margin-left: auto; }
+.bs-pick .btn.danger, .bs-ask { margin-left: auto; }
+.bs-ask { color: var(--fg); }
+.bs-ask + .btn + .btn.danger { margin-left: 0; }
 .bs-sum { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
 .bs-sum .txt { padding-top: 14px !important; display: flex; flex-direction: column; gap: 4px; }
 .bs-big { font-size: 20px; color: var(--fg); }

@@ -8,7 +8,7 @@ import { skeleton } from './skeleton.js';
 import { pulse } from './motion.js';
 
 const $ = id => document.getElementById(id);
-const state = { list: null, id: null, data: null, voie: '', pending: null, msg: '', busy: false, error: '' };
+const state = { ask: false, list: null, id: null, data: null, voie: '', pending: null, msg: '', busy: false, error: '' };
 let started = false;
 
 const day = s => (s ? new Date(`${String(s).slice(0, 10)}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '—');
@@ -46,7 +46,7 @@ async function load(id) {
 }
 
 async function open(id) {
-  state.id = id; state.data = null; state.voie = '';
+  state.id = id; state.data = null; state.voie = ''; state.ask = false;
   if (id == null) { draw(); return; }
   draw();
   const { data, error } = await adminDb().from('stock_imports').select('payload').eq('id', id).single();
@@ -63,7 +63,8 @@ function draw() {
   el.innerHTML = `${importBox()}
     ${state.error ? `<div class="box"><p class="txt note">${esc(state.error)}</p></div>` : ''}
     ${state.list?.length ? `<div class="bs-pick"><label for="bs-when">Analyse du</label><select id="bs-when">${state.list.map(i => `<option value="${i.id}"${i.id === state.id ? ' selected' : ''}>${esc(day(i.analysis_date))}</option>`).join('')}</select>
-      ${cur ? '<button type="button" class="btn danger" data-bs="delete">Effacer cette analyse</button>' : ''}</div>` : ''}
+      ${cur ? (state.ask ? `<span class="bs-ask">Effacer l'analyse du ${esc(day(cur.analysis_date))} pour de bon ?</span><button type="button" class="btn" data-bs="keep">Garder</button><button type="button" class="btn danger" data-bs="delete-yes">Oui, effacer</button>`
+    : '<button type="button" class="btn danger" data-bs="delete">Effacer cette analyse</button>') : ''}</div>` : ''}
     ${state.id != null && !s && !state.error ? skeleton('Lecture de l\'analyse…', 'cards') : ''}
     ${s ? view(s) : ''}
     ${state.list && !state.list.length && !state.pending ? '<div class="box"><p class="txt">Aucune analyse pour le moment. Après une analyse sur ton PC, clique « Importer mes résultats » et choisis <b>actions.csv</b> et <b>choix_secteurs.csv</b> dans le dossier <b>analyse</b>.</p></div>' : ''}`;
@@ -132,9 +133,11 @@ async function onClick(e) {
   const act = e.target.closest('[data-bs]')?.dataset.bs;
   if (act === 'pick') { $('bs-files').click(); return; }
   if (act === 'cancel') { state.pending = null; draw(); return; }
-  if (act === 'delete') {
+  if (act === 'delete' || act === 'keep') { state.ask = act === 'delete'; draw(); return; }
+  if (act === 'delete-yes') {
+    state.ask = false;
     const cur = state.list.find(i => i.id === state.id);
-    if (!cur || !confirm(`Effacer l'analyse du ${day(cur.analysis_date)} ? Elle ne pourra pas être récupérée.`)) return;
+    if (!cur) return;
     const { error } = await adminDb().from('stock_imports').delete().eq('id', cur.id);
     state.msg = error ? 'L\'analyse n\'a pas pu être effacée.' : `Analyse du ${day(cur.analysis_date)} effacée.`;
     await load();
