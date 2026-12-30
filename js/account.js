@@ -160,6 +160,7 @@ async function connect() {
       global: { fetch: watchToken },
     });
   } catch {
+    offline = true;
     notice = 'La connexion est indisponible pour le moment. Ta watchlist reste gardée sur cet appareil.';
     renderAccount();
     return;
@@ -198,6 +199,7 @@ async function onSession(session) {
   badgeSeen = false;
   premium = false;
   applyTier();
+  checking = Boolean(user);
   if (user) { setPending(null); local.set(LOST, null); }
   if (!user) {
     local.set(SYNCED, null);
@@ -224,6 +226,7 @@ async function onSession(session) {
   } catch {
     notice = 'Ta watchlist n\'a pas pu être lue dans ton compte. Celle de cet appareil reste affichée.';
   }
+  checking = false;
   await memberData();
   seenBadge();
   renderAccount();
@@ -372,6 +375,12 @@ async function onAction(e) {
   }
 }
 
+// Page privée #bourse (js/bourse.js) : le client Supabase seulement pour un compte admin, et l'état du compte.
+export const adminDb = () => (admin && user ? sb : null);
+export const accountState = () => ({ ready: !accountsOn || offline || (Boolean(sb) && !checking), user: Boolean(user), admin });
+let offline = false; // librairie de connexion pas chargée
+let checking = false; // droits admin en cours de lecture après une connexion
+
 function renderAccount() {
   const el = $('account');
   const note = notice ? `<p class="txt note">${esc(notice)}</p>` : '';
@@ -403,6 +412,7 @@ function renderAccount() {
   }
   $('admin').hidden = !admin;
   if (admin) renderAdmin();
+  window.dispatchEvent(new Event('dinexo:compte'));
   // Sans comptes branchés, rien n'est réservé.
   document.body.classList.toggle('member', Boolean(user) || !accountsOn);
   renderDiscord();
@@ -582,6 +592,7 @@ async function renderAdmin() {
   const premSet = new Set((prem || []).map(p => p.email.toLowerCase()));
   const nPrem = data.filter(p => premSet.has((p.email || '').toLowerCase())).length;
   el.innerHTML = `<h2>Admin <span class="muted">${data.length} inscrit${data.length > 1 ? 's' : ''} · ${nPrem} Premium</span></h2>
+    <div class="links"><a class="btn" href="#bourse">Mon analyse d'actions (privée) →</a></div>
     <p class="txt">Tu es Premium d'office. Pour voir le site comme un membre gratuit :</p>
     <div class="links"><button type="button" class="btn" data-act="view-free" aria-pressed="${Boolean(local.get(VIEW_FREE))}">${local.get(VIEW_FREE) ? 'Revenir à la vue Premium' : 'Voir comme un membre gratuit'}</button></div>
     ${top.length ? `<p class="txt">Les plus suivis : ${top.map(([s, n]) => `<b class="mono">${esc(s)}</b> ${n}`).join(' · ')}</p>` : ''}
